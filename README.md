@@ -12,7 +12,7 @@ Not published to npm yet. Until it is, install from Git (npm builds it on instal
 npm install github:ShatteredSovereign/sovereign-ooxml-text-extract
 ```
 
-Requires Node 22.12 or newer (Node 18 and 20 are past upstream end-of-life, and the test tooling needs 22.12). ESM only.
+Requires Node 22.12 or newer (Node 18 and 20 are past upstream end-of-life). Working on the repository itself needs 22.13; see [CONTRIBUTING.md](CONTRIBUTING.md). ESM only.
 
 ## Usage
 
