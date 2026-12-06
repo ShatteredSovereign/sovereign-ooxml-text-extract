@@ -7,7 +7,7 @@ npm install
 npm run verify
 ```
 
-Working on this repository needs Node.js 22.13 or newer, because ESLint 10 and `eslint-plugin-jsdoc` 62 require it. The published package does not depend on either, so it still supports Node 22.12 (`engines.node`).
+Working on this repository needs Node.js 22.22.2 or newer on the 22 line, or 24.15 or newer on the 24 line, because `eslint-plugin-jsdoc` 65 requires it (`^22.22.2 || >=24.15.0`; ESLint 10 alone needs 22.13). Node 23 and 24.0 to 24.14 are not supported for development. The published package has no runtime dependencies and depends on neither tool, so it still supports Node 22.12 (`engines.node`).
 
 `verify` runs typecheck, lint (zero warnings allowed), tests with a 100% coverage threshold, and the build. All four must pass before a change is merged. CI runs the same steps, plus the smoke test, on Ubuntu, macOS and Windows with Node 22 and 24.
 
@@ -50,4 +50,4 @@ Dependabot (`.github/dependabot.yml`) opens weekly pull requests for npm develop
 
 ## Test-runner versions
 
-vitest 5 needs Node 22.12 or later and takes `vite` as a peer dependency. `vite` is listed as a direct development dependency at `^6.4.6`, the version this suite is tested with; moving to Vite 7 or 8 is a separate change to make and test on its own.
+vitest 5 needs Node 22.12 or later and takes `vite` as a peer dependency. `vite` is listed as a direct development dependency (`^8.4.1`), so the version the suite runs on is chosen here rather than by vitest; a Vite major moves in its own tested pull request.

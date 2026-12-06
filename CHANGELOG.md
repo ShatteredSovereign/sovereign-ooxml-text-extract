@@ -21,7 +21,7 @@ Nothing has been released yet: `package.json` says 0.1.0, but the package is not
 
 ### Changed
 
-- Development dependencies: ESLint 9 → 10, `@eslint/js` 9 → 10 and `eslint-plugin-jsdoc` 50 → 62 (the first line with ESLint 10 support). Working on the repository now needs Node 22.13; the published package still supports 22.12. The code already passes the stricter ESLint 10 recommended rules, so no source change was needed.
+- Development dependencies: ESLint 9 → 10, `@eslint/js` 9 → 10, `eslint-plugin-jsdoc` 50 → 65 and `vite` 6 → 8. `eslint-plugin-jsdoc` 65 requires Node `^22.22.2 || >=24.15.0`, so working on the repository now needs Node 22.22.2 or newer (or 24.15+); the published package has no runtime dependencies and still supports 22.12. The code already passes the stricter ESLint 10 recommended rules, so no source change was needed.
 - **Node 18 and 20 are no longer supported.** `engines.node` is now `>=22.12.0` and CI runs Node 22 and 24 on Ubuntu, macOS and Windows. Node 18 and 20 are past upstream end-of-life, and the test runner now needs 22.12.
 - Development dependencies: vitest and `@vitest/coverage-v8` moved from 2.1 to 5.1.2 (with `vite` 6.4.6 as their peer) and `@types/node` to 22.x. `npm audit` on the full dependency tree now reports 0 vulnerabilities (it reported 10 in the test runner before, 3 of them critical), and CI runs it on every push. None of those advisories reached the published package, which has no runtime dependencies.
 - A weekly Dependabot configuration (`.github/dependabot.yml`) proposes npm and GitHub Actions updates as pull requests.
