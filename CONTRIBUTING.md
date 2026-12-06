@@ -7,6 +7,8 @@ npm install
 npm run verify
 ```
 
+Working on this repository needs Node.js 22.13 or newer, because ESLint 10 and `eslint-plugin-jsdoc` 62 require it. The published package does not depend on either, so it still supports Node 22.12 (`engines.node`).
+
 `verify` runs typecheck, lint (zero warnings allowed), tests with a 100% coverage threshold, and the build. All four must pass before a change is merged. CI runs the same steps, plus the smoke test, on Ubuntu, macOS and Windows with Node 22 and 24.
 
 ## Module layout
