@@ -12,7 +12,7 @@ Not published to npm yet. Until it is, install from Git (npm builds it on instal
 npm install github:ShatteredSovereign/sovereign-ooxml-text-extract
 ```
 
-Requires Node 18 or newer. ESM only.
+Requires Node 22.12 or newer (Node 18 and 20 are past upstream end-of-life, and the test tooling needs 22.12). ESM only.
 
 ## Usage
 
@@ -90,7 +90,7 @@ npm install
 npm run verify   # typecheck, lint, tests with 100% coverage, build
 ```
 
-CI runs the same steps on Ubuntu, macOS and Windows with Node 18, 20 and 22. See [CONTRIBUTING.md](CONTRIBUTING.md).
+CI runs the same steps on Ubuntu, macOS and Windows with Node 22 and 24. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ### Fresh-install smoke test
 

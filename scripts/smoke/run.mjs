@@ -80,7 +80,7 @@ try {
   const extraDeps = existsSync(join(smokeDir, "consumer-deps.json"))
     ? JSON.parse(readFileSync(join(smokeDir, "consumer-deps.json"), "utf8"))
     : [];
-  run(npm, ["install", spec, "@types/node@18", ...extraDeps], project, env);
+  run(npm, ["install", spec, "@types/node@22", ...extraDeps], project, env);
 
   copyFileSync(join(smokeDir, "scenario.mjs"), join(project, "scenario.mjs"));
   run(process.execPath, ["scenario.mjs"], project, env);
