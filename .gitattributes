@@ -1,0 +1,5 @@
+# Checkouts use LF on every OS, so lint, tests and fixtures behave the same on Windows.
+* text=auto eol=lf
+*.docx binary
+*.xlsx binary
+*.pptx binary

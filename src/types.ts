@@ -1,0 +1,63 @@
+/**
+ * Public types for text extraction.
+ *
+ * @packageDocumentation
+ */
+
+/** The Office Open XML formats this package can read. */
+export type OoxmlFormat = "docx" | "xlsx" | "pptx";
+
+/** Limits that protect against oversized or malicious archives. */
+export interface ExtractOptions {
+  /** Maximum number of XML parts to read. Default: 1,024. */
+  maxEntries?: number;
+  /** Maximum total uncompressed XML, in bytes, across all parts. Default: 16 MiB. */
+  maxXmlBytes?: number;
+  /**
+   * Maximum length of the text returned, in UTF-16 code units (the unit of `string.length`). Default: no
+   * limit. The cut never splits an emoji or other astral character, so the text can be one unit
+   * shorter than the limit but is always well-formed.
+   */
+  maxOutputChars?: number;
+}
+
+/** Options for the text-only entry point, which has no result object to carry diagnostics. */
+export interface ExtractTextOptions extends ExtractOptions {
+  /**
+   * Called once, before the text is returned, when the text is not the whole document:
+   * `maxOutputChars` cut it short, `maxEntries` left parts unread, or entries were skipped.
+   * It receives the same diagnostics `extractOoxml` returns, text included.
+   */
+  onIncomplete?: (extraction: Extraction) => void;
+}
+
+/** Why an archive entry was not read. */
+export type EntrySkipReason =
+  /** The entry would exceed `maxXmlBytes`, or declares or inflates beyond it. */
+  | "size-limit"
+  /** The entry's compressed data is corrupt. */
+  | "inflate-error"
+  /** The entry uses a compression method other than stored or deflate. */
+  | "unsupported-compression"
+  /** The entry is encrypted. */
+  | "encrypted";
+
+/** An entry that was found but not read. */
+export interface SkippedEntry {
+  /** The entry's path inside the archive. */
+  name: string;
+  /** Why it was skipped. */
+  reason: EntrySkipReason;
+}
+
+/** The result of an extraction, with diagnostics. */
+export interface Extraction {
+  /** The extracted text. */
+  text: string;
+  /** True when `maxOutputChars` cut the text short. */
+  truncated: boolean;
+  /** True when more matching parts existed than `maxEntries` allowed. */
+  entryLimitReached: boolean;
+  /** Entries that matched but could not be read. */
+  skippedEntries: SkippedEntry[];
+}

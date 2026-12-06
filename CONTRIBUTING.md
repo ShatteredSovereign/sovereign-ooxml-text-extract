@@ -1,0 +1,43 @@
+# Contributing
+
+## Setup
+
+```sh
+npm install
+npm run verify
+```
+
+`verify` runs typecheck, lint (zero warnings allowed), tests with a 100% coverage threshold, and the build. All four must pass before a change is merged. CI runs the same steps, plus the smoke test, on Ubuntu, macOS and Windows with Node 18, 20 and 22.
+
+## Module layout
+
+| File | Responsibility |
+| --- | --- |
+| `src/index.ts` | The only public entry point. |
+| `src/types.ts` | Public types: `OoxmlFormat`, `ExtractOptions`, `ExtractTextOptions`, `Extraction`, `SkippedEntry`, `EntrySkipReason`. |
+| `src/extract.ts` | `extractOoxml` and `extractOoxmlText`: selects parts, applies limits, assembles the result. |
+| `src/formats.ts` | Per-format knowledge: which archive parts hold text, and how each part's XML becomes text. |
+| `src/sheet.ts` | Worksheet text: cells in their grid columns, skipped rows, and the cap on padding. Internal. |
+| `src/xml.ts` | Regex-based helpers for Office XML: entity decoding, attribute reading, paragraph tokens, block extraction. Internal. |
+| `src/zip.ts` | Bounds-checked ZIP reader (central directory with local-header fallback) and size-limited inflate. Internal. |
+| `src/output.ts` | Joining part text, tidying blank lines and applying the output limit without splitting a surrogate pair. Internal. |
+
+Tests are in `test/`. `test/helpers/zip.ts` builds archives in memory, so most tests need no binary files. `test/fixtures/` holds small files written by real Office libraries; regenerate them with `python3 test/fixtures/generate.py` (needs python-docx, openpyxl and python-pptx). Fixture content is synthetic.
+
+## Standards
+
+- **Pure modules.** No I/O, globals or module-level mutable state. The public API takes bytes and returns data.
+- **Strict types.** TypeScript `strict` plus extra flags (see `tsconfig.json`). No `any`, explicit return types, `import type` for types. Type assertions need a comment explaining the invariant that makes them safe.
+- **Documentation.** Every exported symbol has a TSDoc description (enforced by lint). Comments explain contracts and rationale, not history. No ticket IDs or dates in comments.
+- **No silent failures.** Anything skipped for a reason must be observable (see `skippedEntries`). Every `catch` states why it is safe.
+- **Complexity.** ESLint caps cyclomatic complexity at 12 and function length at 60 lines.
+- **Tests.** Every behaviour change comes with a test that fails on the old code. Cover each limit, each skip reason and each malformed-input path. Coverage must stay at 100% for lines, functions, branches and statements. Assert on output, not on internal calls.
+- **Mechanical changes** (moves, renames, refactors) must not change any test expectation. Keep them separate from behaviour changes.
+- **Formatting.** See `.editorconfig`: 2 spaces, LF, UTF-8, final newline.
+
+## Adding a format or part type
+
+1. Teach `classifyPart` in `src/formats.ts` which part names hold text, and give each a `toText` function.
+2. Add the format to `OoxmlFormat` in `src/types.ts` and to the `FORMATS` list in `src/extract.ts`.
+3. Add tests in a new `test/<format>.test.ts`, plus a fixture generated with a real library if one exists.
+4. Document the output in the README table and in `CHANGELOG.md`.

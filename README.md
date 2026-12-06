@@ -1,0 +1,113 @@
+# sovereign-ooxml-text-extract
+
+Extract plain text from `.docx`, `.xlsx` and `.pptx` files in Node.js, with no runtime dependencies. It uses Node's built-in `zlib`, reads only the XML parts that hold text, and enforces limits on entry count and uncompressed size, counted while inflating, so a hostile archive cannot expand past a budget you control. [Limits and safety](#limits-and-safety) says what that does and does not cover.
+
+It is meant for ingestion tasks such as search indexing, document classification and feeding text to a language model. It is not a document converter: layout, styles, images, comments and formulas are not preserved.
+
+## Install
+
+Not published to npm yet. Until it is, install from Git (npm builds it on install) or copy the `src/` folder into your project:
+
+```sh
+npm install github:ShatteredSovereign/sovereign-ooxml-text-extract
+```
+
+Requires Node 18 or newer. ESM only.
+
+## Usage
+
+```ts
+import { readFile } from "node:fs/promises";
+import { extractOoxml, extractOoxmlText } from "sovereign-ooxml-text-extract";
+
+const bytes = await readFile("report.docx");
+
+// Just the text. Pass onIncomplete to hear when a limit made it partial:
+const text = extractOoxmlText(bytes, "docx", {
+  onIncomplete: (result) => console.warn("partial text", result.entryLimitReached, result.skippedEntries),
+});
+
+// Text plus diagnostics:
+const result = extractOoxml(bytes, "docx", { maxOutputChars: 100_000 });
+if (result.truncated) console.warn("text was cut at maxOutputChars");
+for (const skipped of result.skippedEntries) {
+  console.warn(`skipped ${skipped.name}: ${skipped.reason}`);
+}
+```
+
+You choose the format with the second argument; the file extension is not inspected. A file that is not a ZIP archive, or has no text parts, returns empty text.
+
+### What you get
+
+| Format | Output |
+| --- | --- |
+| `docx` | One line per paragraph (`word/document.xml`). Tabs and line breaks are kept. Text split across runs is rejoined, so `Rev` + `enue` reads `Revenue`. Tracked changes read as if all were accepted: deleted and moved-away text is dropped, inserted and moved-in text is kept. |
+| `xlsx` | One line per row, cells separated by tabs. Each cell keeps its column: empty cells, and the cells a merged range covers, show as empty fields, and rows missing between two written rows show as one blank line. Shared strings, inline strings, formula string results and raw numbers are read. Worksheets are read in numeric order. |
+| `pptx` | One line per paragraph, slides in numeric order, each slide followed by its speaker notes. |
+
+XML entities (`&amp;`, `&lt;`, numeric references and so on) are decoded once. Runs of more than one blank line are collapsed.
+
+## Limits and safety
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `maxEntries` | 1,024 | Maximum number of XML parts read (slides and their notes, worksheets, the shared-strings table and the Word body each count as one). |
+| `maxXmlBytes` | 16 MiB | Maximum total uncompressed XML across parts, enforced while inflating, so a small archive that declares a small size but inflates to a large one is stopped. |
+| `maxOutputChars` | none | Truncates the returned text to this many UTF-16 code units (`string.length`). The cut never splits an emoji or other astral character, so the text can be one unit shorter than the limit but is always well-formed. |
+
+Entries that cannot be read are skipped and listed in `skippedEntries` with a reason: `size-limit`, `inflate-error`, `unsupported-compression` or `encrypted`. `entryLimitReached` is true when more matching parts existed than `maxEntries` allowed. Malformed archives never throw, and XML is scanned in linear time, so a part stuffed with unclosed tags cannot stall the process. The only exception is an unsupported `format` argument, which throws a `TypeError`.
+
+### What the limits do and do not cover
+
+- **Inflated size is counted, not trusted.** Sizes written in a ZIP header are chosen by whoever made the file, so the budget is checked against the bytes that actually come out of `inflate`. A 256 MiB bomb in a few hundred KiB is skipped without being inflated.
+- **The whole archive is held in memory, and copied once.** The input size is not limited here; cap uploads before you call.
+- **Work is synchronous.** A part at the default 16 MiB budget takes a few hundred milliseconds and roughly four times its size in transient heap (measured at about 60 MiB for a 15.5 MiB part). On a server that handles untrusted uploads, run extraction in a worker thread with its own heap limit and a timeout; do not rely on any one library's limits as your only defence.
+- **Nothing touches the file system.** Entries are read from memory and never written, and names are matched exactly (a part named `../word/document.xml` or `word\document.xml` is not `word/document.xml` and is ignored), so path-traversal names have nowhere to go.
+- **DTDs and entity declarations are not processed.** Only the five predefined entities and numeric references are decoded, so external entities are never fetched and entity-expansion ("billion laughs") input stays inert text.
+- **No guarantee beyond that.** This has been exercised with the hostile files described in the smoke test and the tests, not audited. A parser this small can still have attack surface nobody has found.
+
+## API
+
+- `extractOoxml(bytes, format, options?)` returns `{ text, truncated, entryLimitReached, skippedEntries }`
+- `extractOoxmlText(bytes, format, options?)` returns the text only. Its options add `onIncomplete(result)`, called once before it returns when the text is not the whole document (`maxOutputChars` cut it, `maxEntries` left parts unread, or entries were skipped). Without it, partial text looks the same as complete text.
+
+Types `OoxmlFormat`, `ExtractOptions`, `ExtractTextOptions`, `Extraction`, `SkippedEntry` and `EntrySkipReason` are exported. Every export has TSDoc.
+
+## Limitations
+
+- **Text only.** Headers, footers, footnotes, comments, text boxes outside body paragraphs, charts and embedded objects are not read. Table structure in `docx` is not preserved (each cell paragraph becomes a line).
+- **Spreadsheets.** Formulas are not evaluated. Only cached values stored in the file are read, so a file saved by a library that does not compute formulas has empty formula cells. Dates appear as the stored serial number and booleans as `1` or `0`. Column padding is capped at the size of the part (and at least one full row of 16,384 columns), so a hostile file cannot inflate the output; past the cap, cells are packed together. Hidden sheets are read. Sheets are matched by file name (`sheetN.xml`), not by the workbook's sheet order.
+- **XML handling.** Parts are processed with regular expressions that target the well-formed XML Office applications write. This is not a general XML parser: CDATA sections and unusual namespace prefixes are not handled. XML comments are removed before reading (an unterminated one removes the rest of the part). A tracked deletion whose end tag is missing, or one nested inside another `w:del`, cannot be located, so its text is read.
+- **Encoding.** XML parts are decoded as UTF-8. A part saved in another encoding, such as UTF-16, reads as empty text.
+- **ZIP support.** Stored and deflate entries only. ZIP64, multi-disk archives and encrypted entries are not supported. Encrypted (password-protected) Office files use a different container and return empty text.
+- **Legacy formats.** `.doc`, `.xls`, `.ppt`, OpenDocument and Pages/Numbers/Keynote files are not supported.
+- **Tested** with synthetic archives and with small files written by python-docx, openpyxl and python-pptx (`test/fixtures/`). It has not been run against a large corpus of real-world documents.
+
+## Development
+
+```sh
+npm install
+npm run verify   # typecheck, lint, tests with 100% coverage, build
+```
+
+CI runs the same steps on Ubuntu, macOS and Windows with Node 18, 20 and 22. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+### Fresh-install smoke test
+
+`npm run smoke` installs the package the way a new user would (an `npm pack` of this checkout, into an empty project with an empty npm cache), runs `scripts/smoke/scenario.mjs` against the installed copy (the real files in `test/fixtures/`, plus a zip bomb, unclosed tags, thousands of parts, random bytes and truncated files) and type-checks `scripts/smoke/consumer.ts` against its published types. `SMOKE_SOURCE=github npm run smoke` installs from GitHub instead (`SMOKE_REF=<branch>` to pick a branch), which is exactly what the Install section above does. It needs network access to the npm registry.
+
+## Prior art and credits
+
+This package does one narrow thing: dependency-free text from `.docx`, `.xlsx` and `.pptx`, with limits. Others do more, or do it differently, and you should reach for them when you need what they offer:
+
+- [officeParser](https://github.com/harshankur/officeParser) parses Office and several other formats into a document tree and converts between formats, including password-protected files. Its [write-up on decompression bombs](https://officeparser.harshankur.com/blog/security-war-stories-zip-bombs-and-ssrf.html) explains why the size in a ZIP header cannot be trusted; that lesson is why `maxXmlBytes` is checked against inflated output here.
+- [mammoth.js](https://github.com/mwilliamson/mammoth.js) converts `.docx` to HTML (and can extract raw text), with style mapping. Use it when you need structure or formatting.
+- [SheetJS](https://github.com/SheetJS/sheetjs) reads and writes spreadsheets in many formats. Use it when you need cell types, formulas, dates or styles.
+- [office-text-extractor](https://github.com/gamemaker1/office-text-extractor) extracts text from `.docx`, `.pptx`, `.xlsx` and PDF by combining other libraries, and picks the extractor from the MIME type.
+- [textract](https://github.com/dbashford/textract) extracts text from many file types; some of them (PDF, legacy `.doc`) rely on external programs being installed.
+- David Fifield's [A better zip bomb](https://www.bamsoftware.com/hacks/zipbomb/) (USENIX WOOT 2019) is good background on why entry counts and inflated sizes both need limits.
+- The file layout follows [ECMA-376 / ISO/IEC 29500](https://www.ecma-international.org/publications-and-standards/standards/ecma-376/) (Office Open XML).
+
+## License
+
+MIT. Copyright (c) 2026 Infinite Systems LLC. See [LICENSE](LICENSE).

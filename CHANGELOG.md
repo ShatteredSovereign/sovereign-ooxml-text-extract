@@ -1,0 +1,35 @@
+# Changelog
+
+All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+Nothing has been released yet: `package.json` says 0.1.0, but the package is not published and no version is tagged, so everything below is under Unreleased.
+
+## [Unreleased]
+
+### Added
+
+- `extractOoxml` and `extractOoxmlText` for `.docx`, `.xlsx` and `.pptx`.
+- Limits on entry count, total uncompressed XML and output length, with `skippedEntries`, `entryLimitReached` and `truncated` diagnostics.
+- docx text is read per paragraph with runs rejoined, so words split across formatting runs stay intact.
+- xlsx output is one line per row with tab-separated cells, covering shared strings, inline strings, formula string results and numeric values, with worksheets in numeric order.
+- pptx slides in numeric order, each followed by its speaker notes.
+- XML entities are decoded in a single pass, including numeric references.
+- `npm run smoke`: a fresh-install smoke test against the packed package, covering real Office files and hostile archives.
+- TSDoc on every export, strict TypeScript configuration, ESLint with a TSDoc requirement, 100% coverage thresholds and CI.
+- `extractOoxmlText` takes an `onIncomplete` callback (type `ExtractTextOptions`) that reports when its text is partial: truncated, part limit reached or entries skipped. Before, only `extractOoxml` could say so.
+- CI runs on Ubuntu, macOS and Windows with Node 18, 20 and 22. Checkouts are forced to LF so Windows behaves like the other systems.
+
+### Changed
+
+- The default `maxEntries` is 1,024 (was 64). With 64, a 33-slide deck with speaker notes already lost its last slides without any sign of it. The total-XML byte budget remains the limit that bounds a hostile archive's cost.
+
+### Fixed
+
+- XML elements are now found by a linear scan. The previous regular expressions were quadratic on start tags with no end tag, so a few kilobytes of hostile `.docx` could block the event loop for minutes.
+- A self-closing `<row/>` in a worksheet is read as an empty row instead of swallowing the next row.
+- XML comments are removed before reading, in every format. A comment inside a paragraph, such as `<!-- <w:t>x</w:t> -->`, used to be read as body text.
+- Word documents with tracked changes now read as if every change were accepted. Text inside `w:del` and `w:moveFrom` (which Word writes as ordinary `w:t` runs there) used to be included, so deleted wording appeared in the extract.
+- `maxOutputChars` no longer cuts an emoji or other astral character in half. Cutting `ab🙂cd` at 3 used to return `ab` plus a lone surrogate (malformed UTF-16); it now returns `ab`. The limit is documented in UTF-16 code units, and a negative limit counts as zero (it used to drop characters from the end).
+- Worksheet cell types are read with a small attribute reader, so `t='s'`, bare `t=s` and `t = "s"` work as well as `t="s"`. Before, a single-quoted shared-string cell printed its table index instead of its text, and text that merely looked like `t="s"` inside another attribute could be mistaken for the type.
+- A Word line break with attributes, such as the page break `<w:br w:type="page"/>`, now ends the line. Before, the text on either side of a page break ran together (`onetwo`). Tab stop definitions (`<w:tab w:val="left" .../>`) are still not read as tabs.
+- Spreadsheet cells keep their grid column. Excel leaves empty cells out and stores a merged range's value in its first cell only, so `A1` and `C1` used to read as two adjacent fields and every field after a merged range shifted left. Cell `r` references now set the column, and a row missing between two written rows shows as one blank line. Padding is capped so a hostile reference like `XFD1` repeated on every cell cannot multiply the output.

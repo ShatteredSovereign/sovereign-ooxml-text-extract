@@ -1,0 +1,63 @@
+{
+  "name": "sovereign-ooxml-text-extract",
+  "version": "0.1.0",
+  "description": "Dependency-free text extraction from .docx, .xlsx and .pptx files, with zip-bomb protection.",
+  "license": "MIT",
+  "author": "Tyler Tolbert",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "sideEffects": false,
+  "keywords": [
+    "ooxml",
+    "docx",
+    "xlsx",
+    "pptx",
+    "text-extraction",
+    "zip",
+    "office"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint . --max-warnings 0",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "verify": "npm run typecheck && npm run lint && npm run test:coverage && npm run build",
+    "prepublishOnly": "npm run verify",
+    "prepare": "npm run build",
+    "smoke": "node scripts/smoke/run.mjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.0.0",
+    "@types/node": "^18.19.0",
+    "@vitest/coverage-v8": "^2.1.0",
+    "eslint": "^9.0.0",
+    "eslint-plugin-jsdoc": "^50.0.0",
+    "typescript": "^5.4.0",
+    "typescript-eslint": "^8.0.0",
+    "vitest": "^2.1.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ShatteredSovereign/sovereign-ooxml-text-extract.git"
+  },
+  "bugs": {
+    "url": "https://github.com/ShatteredSovereign/sovereign-ooxml-text-extract/issues"
+  },
+  "homepage": "https://github.com/ShatteredSovereign/sovereign-ooxml-text-extract#readme"
+}
