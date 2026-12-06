@@ -42,6 +42,10 @@ Tests are in `test/`. `test/helpers/zip.ts` builds archives in memory, so most t
 3. Add tests in a new `test/<format>.test.ts`, plus a fixture generated with a real library if one exists.
 4. Document the output in the README table and in `CHANGELOG.md`.
 
+## Dependency updates
+
+Dependabot (`.github/dependabot.yml`) opens weekly pull requests for npm development dependencies, grouped into one, and for GitHub Actions. CI checks them like any other change; nothing merges automatically. It skips major versions of `typescript` (typescript-eslint has to support a TypeScript major first) and `@types/node` (the types follow Node 22, the oldest supported version). Those move by hand, in a pull request of their own.
+
 ## Test-runner versions
 
 vitest 5 needs Node 22.12 or later and takes `vite` as a peer dependency. `vite` is listed as a direct development dependency at `^6.4.6`, the version this suite is tested with; moving to Vite 7 or 8 is a separate change to make and test on its own.
