@@ -4,7 +4,7 @@ A map of what is in the tree, what is deliberately unfinished, and what is worth
 
 ## Architecture
 
-`sovereign-ooxml-text-extract` is a small TypeScript library (ESM only, Node 18+, zero runtime dependencies) that pulls plain text from `.docx`, `.xlsx` and `.pptx`. The public surface is two functions and a handful of types, all exported from `src/index.ts`. Callers pass bytes and a format name; the library never touches the filesystem.
+`sovereign-ooxml-text-extract` is a small TypeScript library (ESM only, Node 22.12+, zero runtime dependencies) that pulls plain text from `.docx`, `.xlsx` and `.pptx`. The public surface is two functions and a handful of types, all exported from `src/index.ts`. Callers pass bytes and a format name; the library never touches the filesystem.
 
 | Module | Role |
 | --- | --- |
@@ -30,7 +30,7 @@ Default limits: 1,024 XML parts, 16 MiB of uncompressed XML, and no output-lengt
 - `maxOutputChars` never splits an emoji or other astral character; a negative limit counts as zero.
 - XML comments are stripped in every format. Word tracked changes read as if accepted (`w:del` and `w:moveFrom` dropped, insertions kept).
 - A fresh-install smoke test against the packed package, covering real Office files and hostile archives.
-- CI runs typecheck, lint, tests with a 100% coverage threshold, build and smoke on Ubuntu, macOS and Windows with Node 18, 20 and 22.
+- CI runs typecheck, lint, tests with a 100% coverage threshold, build and smoke on Ubuntu, macOS and Windows with Node 22 and 24.
 
 ## Known gaps (present on purpose, or still open)
 
@@ -58,7 +58,7 @@ Effort is a rough S / M / L for one focused branch and pull request.
 4. **Optional date and boolean formatting** (M). A flag to emit ISO dates and `TRUE`/`FALSE`.
 5. **Avoid copying the input `Buffer`** (S). `Buffer.from(bytes)` doubles large inputs.
 6. **Cap the central-directory walk, and skip duplicate part names** (S).
-7. **Bump devDependencies so `npm audit` is clean** (S). Production audit is already clean; the findings are development-only.
+7. **Bump devDependencies so `npm audit` is clean** (S). Done: vitest 5 on Node 22.12+, and CI runs `npm audit` on the full tree.
 8. **Async or chunked inflate and scan** (L). Only needed on a shared event loop with untrusted uploads at the full XML budget. Until then, a worker is the right answer.
 9. **Format auto-detection from `[Content_Types].xml` or the main part path** (M). The caller must pass `"docx"` today.
 10. **Version bump, tag, release and npm publish**, when a release is decided.
@@ -70,7 +70,6 @@ Do the small, user-visible correctness items before anything that changes the AP
 1. `emptyReason` (item 1), so empty text is diagnosable. It pairs naturally with auto-detection (item 9), but they can ship separately.
 2. Workbook and presentation order, and macro-enabled aliases (item 2).
 3. Duplicate-part and central-directory bounds (item 6), then the `Buffer` copy (item 5).
-4. DevDependency audit bumps (item 7).
-5. Opt-in headers, footers, comments, and date/boolean formatting (items 3 and 4) once the default output is stable.
+4. Opt-in headers, footers, comments, and date/boolean formatting (items 3 and 4) once the default output is stable.
 
-CI should stay green on Ubuntu, macOS and Windows with Node 18, 20 and 22 before any release step.
+CI should stay green on Ubuntu, macOS and Windows with Node 22 and 24 before any release step.

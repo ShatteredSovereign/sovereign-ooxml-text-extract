@@ -16,7 +16,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
-        node-version: [18, 20, 22]
+        node-version: [22, 24]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -29,3 +29,7 @@ jobs:
       - run: npm run test:coverage
       - run: npm run build
       - run: npm run smoke
+      # Audit the whole tree, development dependencies included, so a vulnerable
+      # test tool is noticed as well as a vulnerable runtime dependency.
+      - run: npm audit --audit-level=low
+        if: matrix.os == 'ubuntu-latest' && matrix.node-version == 22

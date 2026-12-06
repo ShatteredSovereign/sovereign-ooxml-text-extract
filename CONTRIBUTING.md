@@ -7,7 +7,7 @@ npm install
 npm run verify
 ```
 
-`verify` runs typecheck, lint (zero warnings allowed), tests with a 100% coverage threshold, and the build. All four must pass before a change is merged. CI runs the same steps, plus the smoke test, on Ubuntu, macOS and Windows with Node 18, 20 and 22.
+`verify` runs typecheck, lint (zero warnings allowed), tests with a 100% coverage threshold, and the build. All four must pass before a change is merged. CI runs the same steps, plus the smoke test, on Ubuntu, macOS and Windows with Node 22 and 24.
 
 ## Module layout
 
@@ -41,3 +41,7 @@ Tests are in `test/`. `test/helpers/zip.ts` builds archives in memory, so most t
 2. Add the format to `OoxmlFormat` in `src/types.ts` and to the `FORMATS` list in `src/extract.ts`.
 3. Add tests in a new `test/<format>.test.ts`, plus a fixture generated with a real library if one exists.
 4. Document the output in the README table and in `CHANGELOG.md`.
+
+## Test-runner versions
+
+vitest 5 needs Node 22.12 or later and takes `vite` as a peer dependency. `vite` is listed as a direct development dependency at `^6.4.6`, the version this suite is tested with; moving to Vite 7 or 8 is a separate change to make and test on its own.

@@ -17,10 +17,13 @@ Nothing has been released yet: `package.json` says 0.1.0, but the package is not
 - `npm run smoke`: a fresh-install smoke test against the packed package, covering real Office files and hostile archives.
 - TSDoc on every export, strict TypeScript configuration, ESLint with a TSDoc requirement, 100% coverage thresholds and CI.
 - `extractOoxmlText` takes an `onIncomplete` callback (type `ExtractTextOptions`) that reports when its text is partial: truncated, part limit reached or entries skipped. Before, only `extractOoxml` could say so.
-- CI runs on Ubuntu, macOS and Windows with Node 18, 20 and 22. Checkouts are forced to LF so Windows behaves like the other systems.
+- CI runs on Ubuntu, macOS and Windows with Node 22 and 24. Checkouts are forced to LF so Windows behaves like the other systems.
 
 ### Changed
 
+- **Node 18 and 20 are no longer supported.** `engines.node` is now `>=22.12.0` and CI runs Node 22 and 24 on Ubuntu, macOS and Windows. Node 18 and 20 are past upstream end-of-life, and the test runner now needs 22.12.
+- Development dependencies: vitest and `@vitest/coverage-v8` moved from 2.1 to 5.1.2 (with `vite` 6.4.6 as their peer) and `@types/node` to 22.x. `npm audit` on the full dependency tree now reports 0 vulnerabilities (it reported 10 in the test runner before, 3 of them critical), and CI runs it on every push. None of those advisories reached the published package, which has no runtime dependencies.
+- A weekly Dependabot configuration (`.github/dependabot.yml`) proposes npm and GitHub Actions updates as pull requests.
 - The default `maxEntries` is 1,024 (was 64). With 64, a 33-slide deck with speaker notes already lost its last slides without any sign of it. The total-XML byte budget remains the limit that bounds a hostile archive's cost.
 
 ### Fixed
