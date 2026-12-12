@@ -41,7 +41,7 @@ You choose the format with the second argument; the file extension is not inspec
 
 | Format | Output |
 | --- | --- |
-| `docx` | One line per paragraph (`word/document.xml`). Tabs and line breaks are kept. Text split across runs is rejoined, so `Rev` + `enue` reads `Revenue`. Tracked changes read as if all were accepted: deleted and moved-away text is dropped, inserted and moved-in text is kept. |
+| `docx` | One line per paragraph (`word/document.xml`). Tabs and line breaks are kept. Text split across runs is rejoined, so `Rev` + `enue` reads `Revenue`. Text boxes anchored in a paragraph are read inline, once. Tracked changes read as if all were accepted: deleted and moved-away text is dropped, inserted and moved-in text is kept. |
 | `xlsx` | One line per row, cells separated by tabs. Each cell keeps its column: empty cells, and the cells a merged range covers, show as empty fields, and rows missing between two written rows show as one blank line. Shared strings, inline strings, formula string results and raw numbers are read. Worksheets are read in numeric order. |
 | `pptx` | One line per paragraph, slides in numeric order, each slide followed by its speaker notes. |
 

@@ -9,6 +9,7 @@
 
 import type { OoxmlFormat } from "./types.js";
 import { sheetText } from "./sheet.js";
+import { outerBlocks } from "./wordml.js";
 import { blocks, joinedText, removeElements, tokenText } from "./xml.js";
 
 // Attribute runs are `[^<>]*`, not `[^>]*`, so a failed match stops at the next
@@ -55,7 +56,7 @@ const TRACKED_DELETIONS = ["w:del", "w:moveFrom"];
 /** Text of a Word document part, as if every tracked change were accepted: one line per paragraph, tabs and breaks kept. */
 function wordText(xml: string): string {
   const accepted = TRACKED_DELETIONS.reduce((current, tag) => removeElements(current, tag), xml);
-  return blocks(accepted, "w:p")
+  return outerBlocks(accepted, "w:p")
     .map((paragraph) => tokenText(paragraph, WORD_TOKENS))
     .join("\n");
 }

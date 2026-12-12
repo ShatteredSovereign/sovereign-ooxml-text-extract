@@ -6,6 +6,13 @@ Nothing has been released yet: `package.json` says 0.1.0, but the package is not
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-12
+
+### Fixed
+
+- Word paragraphs that contain a text box no longer lose the text after the text box. A text box holds paragraphs of its own, and a paragraph used to end at the first end tag, which belonged to the text box. Paragraphs are now matched with nesting, and the text box's text is read inline.
+- Content written as a markup-compatibility alternative (`mc:AlternateContent`) is read once, from `mc:Choice`. Word writes a text box in both `mc:Choice` and `mc:Fallback`, so its text used to appear twice. A fallback with no choice is still read. This applies to all three formats.
+
 ## [0.1.1] - 2026-12-12
 
 ### Added

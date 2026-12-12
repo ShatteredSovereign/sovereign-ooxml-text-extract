@@ -16,6 +16,7 @@ import type {
   SkippedEntry,
 } from "./types.js";
 import { containerProblem, toBuffer } from "./input.js";
+import { dropAlternateFallbacks } from "./wordml.js";
 import { stripComments } from "./xml.js";
 import { listEntries, readEntry } from "./zip.js";
 import type { ZipEntryMeta } from "./zip.js";
@@ -77,7 +78,7 @@ function readParts(zip: Buffer, parts: readonly Part[], limits: Partial<ExtractO
     }
     read += 1;
     used += result.data.length;
-    const xml = stripComments(result.data.toString("utf8"));
+    const xml = dropAlternateFallbacks(stripComments(result.data.toString("utf8")));
     if (kind.kind === "shared-strings") shared = sharedStringTable(xml);
     else chunks.push(kind.toText(xml, shared));
   }
