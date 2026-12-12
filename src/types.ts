@@ -49,6 +49,8 @@ export type EntrySkipReason =
   | "unsupported-compression"
   /** The entry is encrypted. */
   | "encrypted"
+  /** A later copy of a part that is listed more than once; only the first copy is read. */
+  | "duplicate"
   /** The entry inflated to more than `maxCompressionRatio` times its compressed size. */
   | "compression-ratio";
 

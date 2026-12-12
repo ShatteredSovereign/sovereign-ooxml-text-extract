@@ -6,6 +6,12 @@ Nothing has been released yet: `package.json` says 0.1.0, but the package is not
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-12
+
+### Changed
+
+- When an archive lists the same text part more than once, only the first copy is read. Later copies are listed in `skippedEntries` with reason `duplicate`. Before, every copy was read and its text repeated. Real Office files do not list a part twice.
+
 ## [0.1.3] - 2026-12-12
 
 ### Fixed

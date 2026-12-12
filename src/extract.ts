@@ -69,8 +69,15 @@ function readParts(zip: Buffer, parts: readonly Part[], limits: Partial<ExtractO
   let used = 0;
   let read = 0;
 
+  const seen = new Set<string>();
   for (const { entry, kind } of parts) {
     if (read >= maxEntries) break;
+    // A part listed twice is read once, from its first copy; later copies are reported, not concatenated.
+    if (seen.has(entry.name)) {
+      skippedEntries.push({ name: entry.name, reason: "duplicate" });
+      continue;
+    }
+    seen.add(entry.name);
     const result = readEntry(zip, entry, maxXmlBytes - used, limits.maxCompressionRatio);
     if ("skipped" in result) {
       skippedEntries.push({ name: entry.name, reason: result.skipped });

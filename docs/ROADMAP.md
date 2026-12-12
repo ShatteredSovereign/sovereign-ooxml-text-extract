@@ -42,7 +42,7 @@ These are documented in the README or were found during review.
 - **A comment that splits an element name** (for example `<w:t<!-- -->ext>`) is simply removed, which can glue the name back together. Office does not write this.
 - **`NaN` for `maxOutputChars` still means "no limit",** because the check is `typeof === "number"` followed by a comparison. Callers should pass a finite integer.
 - **Sheets and slides are ordered by file name** (`sheetN.xml`, `slideN.xml`), not by `workbook.xml` / `presentation.xml`. Hidden sheets are read.
-- **Duplicate part names are concatenated.** Two `word/document.xml` entries in one archive both contribute text.
+- **Duplicate part names.** Only the first copy is read; later copies are reported as `duplicate` (done).
 - **Formulas, dates and booleans.** Cached formula results are read; formulas are not evaluated. Dates appear as the stored serial, booleans as `1` or `0`.
 - **Encoding.** XML parts are decoded as UTF-8. A UTF-16 part reads as empty text.
 - **Not a general XML parser.** CDATA and unusual namespace prefixes are not handled.
@@ -57,7 +57,7 @@ Effort is a rough S / M / L for one focused branch and pull request.
 3. **Optional headers, footers, footnotes, endnotes, comments and alt text, off by default** (M). Useful for LLM ingestion; must stay opt-in so existing output does not change.
 4. **Optional date and boolean formatting** (M). A flag to emit ISO dates and `TRUE`/`FALSE`.
 5. **Avoid copying the input `Buffer`** (S). Done.
-6. **Cap the central-directory walk, and skip duplicate part names** (S).
+6. **Cap the central-directory walk, and skip duplicate part names** (S). Duplicates: done. The central-directory walk is already bounded: the entry count is a 16-bit field (at most 65,535), and each step advances at least 46 bytes.
 7. **Bump devDependencies so `npm audit` is clean** (S). Done: vitest 5 on Node 22.12+, and CI runs `npm audit` on the full tree.
 8. **Async or chunked inflate and scan** (L). Only needed on a shared event loop with untrusted uploads at the full XML budget. Until then, a worker is the right answer.
 9. **Format auto-detection from `[Content_Types].xml` or the main part path** (M). The caller must pass `"docx"` today.
