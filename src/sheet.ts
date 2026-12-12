@@ -10,7 +10,7 @@
  * @packageDocumentation
  */
 
-import { attribute, decodeEntities, elements, joinedText, removeElements } from "./xml.js";
+import { attribute, decodeEntities, decodeEscapes, elements, joinedText, removeElements } from "./xml.js";
 import type { XmlElement } from "./xml.js";
 
 /** Columns in a worksheet (A to XFD). References beyond it are not trusted. */
@@ -46,7 +46,7 @@ function cellText(attributes: string, inner: string, shared: readonly string[]):
   const value = /<v(?:\s[^<>]*)?>([^<]*)<\/v>/.exec(inner)?.[1];
   if (value === undefined) return "";
   if (type === "s") return shared[Number(value)] ?? "";
-  return decodeEntities(value);
+  return type === "str" ? decodeEscapes(decodeEntities(value)) : decodeEntities(value);
 }
 
 /**

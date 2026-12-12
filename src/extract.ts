@@ -17,6 +17,7 @@ import type {
 } from "./types.js";
 import { decodeXml } from "./encoding.js";
 import { containerProblem, toBuffer } from "./input.js";
+import { withUsualPrefix } from "./namespaces.js";
 import { dropAlternateFallbacks } from "./wordml.js";
 import { stripComments } from "./xml.js";
 import { listEntries, readEntry } from "./zip.js";
@@ -64,7 +65,7 @@ interface PartsRead {
 }
 
 /** Read the selected parts in order, within the entry and byte limits, recording skips. */
-function readParts(zip: Buffer, parts: readonly Part[], limits: Partial<ExtractOptions>): PartsRead {
+function readParts(zip: Buffer, parts: readonly Part[], format: OoxmlFormat, limits: Partial<ExtractOptions>): PartsRead {
   const maxEntries = limits.maxEntries ?? DEFAULT_MAX_ENTRIES;
   const maxXmlBytes = limits.maxXmlBytes ?? DEFAULT_MAX_XML_BYTES;
   const skippedEntries: SkippedEntry[] = [];
@@ -94,7 +95,7 @@ function readParts(zip: Buffer, parts: readonly Part[], limits: Partial<ExtractO
       skippedEntries.push({ name: entry.name, reason: "unsupported-encoding" });
       continue;
     }
-    const xml = dropAlternateFallbacks(stripComments(decoded));
+    const xml = dropAlternateFallbacks(withUsualPrefix(stripComments(decoded), format));
     if (kind.kind === "shared-strings") shared = sharedStringTable(xml);
     else {
       const text = kind.toText(xml, shared, TEXT_PER_XML_BYTE * maxXmlBytes);
@@ -147,7 +148,7 @@ export function extractOoxml(
   if (problem !== null) return empty(problem);
   const parts = selectParts(zip, format);
 
-  const { chunks, read, skippedEntries, stoppedEarly } = readParts(zip, parts, limits);
+  const { chunks, read, skippedEntries, stoppedEarly } = readParts(zip, parts, format, limits);
   const { text, truncated } = assembleText(chunks, limits.maxOutputChars);
   const extraction: Extraction = {
     text,

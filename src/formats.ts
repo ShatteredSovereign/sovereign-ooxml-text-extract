@@ -51,14 +51,37 @@ function numberIn(pattern: RegExp, name: string): number | null {
   return match ? Number(match[1]) : null;
 }
 
+const WORKSHEETS = "xl/worksheets/";
+
+/**
+ * The reading-order number of a worksheet part, or `null` when `name` is not one. Excel names worksheets
+ * `sheet1.xml`, `sheet2.xml`, and so on; other writers use `sheet.xml` (number 0), `Sheet1.xml` or `data2.xml`.
+ * The number is the digits that end the file name. Scanned by hand: an archive entry name can be 64 KiB long,
+ * and a regular expression over it that backtracks would be quadratic.
+ */
+function worksheetNumber(name: string): number | null {
+  if (!name.startsWith(WORKSHEETS) || !name.endsWith(".xml")) return null;
+  const base = name.slice(WORKSHEETS.length, -".xml".length);
+  if (base === "" || base.includes("/")) return null;
+  let digits = base.length;
+  while (digits > 0 && base.charCodeAt(digits - 1) >= 48 && base.charCodeAt(digits - 1) <= 57) digits -= 1;
+  return digits === base.length ? 0 : Number(base.slice(digits));
+}
+
 // Tracked changes: text a reviewer deleted (`w:del`) or moved away (`w:moveFrom`) is inside these
 // elements, with its runs still written as ordinary `w:t`. Word shows it struck through; accepting
 // all changes removes it. Inserted and moved-to text (`w:ins`, `w:moveTo`) is kept.
 const TRACKED_DELETIONS = ["w:del", "w:moveFrom"];
+// Ruby (furigana, pinyin): `w:rt` holds the pronunciation guide set above the base text in `w:rubyBase`.
+// Read as text it would be glued to the base ("とうきょう東京"), which no search for either would find.
+const NOT_BODY_TEXT = [...TRACKED_DELETIONS, "w:rt"];
 
-/** Text of a Word document part, as if every tracked change were accepted: one line per paragraph, tabs and breaks kept. */
+/**
+ * Text of a Word document part, as if every tracked change were accepted: one line per paragraph, tabs and
+ * breaks kept. Pronunciation guides above ruby text are left out.
+ */
 function wordText(xml: string): string {
-  const accepted = TRACKED_DELETIONS.reduce((current, tag) => removeElements(current, tag), xml);
+  const accepted = NOT_BODY_TEXT.reduce((current, tag) => removeElements(current, tag), xml);
   return outerBlocks(accepted, "w:p")
     .map((paragraph) => tokenText(paragraph, WORD_TOKENS))
     .join("\n");
@@ -89,7 +112,7 @@ export function classifyPart(format: OoxmlFormat, name: string): PartKind | null
   }
   if (format === "xlsx") {
     if (name === "xl/sharedStrings.xml") return { kind: "shared-strings", order: [0, 0, name] };
-    const sheet = numberIn(/^xl\/worksheets\/sheet(\d+)\.xml$/, name);
+    const sheet = worksheetNumber(name);
     return sheet === null ? null : { kind: "text", order: [1, sheet, name], toText: sheetText };
   }
   const slide = numberIn(/^ppt\/slides\/slide(\d+)\.xml$/, name);

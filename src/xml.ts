@@ -83,6 +83,14 @@ export function decodeEntities(text: string): string {
 }
 
 /**
+ * Decode `_xHHHH_` escapes, the way spreadsheet XML writes characters it cannot hold (`_x000D_` is a
+ * carriage return; `_x005F_` is a literal underscore, so `_x005F_x000D_` reads as the text `_x000D_`).
+ */
+export function decodeEscapes(text: string): string {
+  return text.replace(/_x([0-9a-fA-F]{4})_/g, (_whole: string, hex: string) => String.fromCharCode(Number.parseInt(hex, 16)));
+}
+
+/**
  * Rebuild the text of one paragraph from its tokens, in document order.
  *
  * The pattern must be global and may define the named groups `text` (the
@@ -249,8 +257,8 @@ export function blocks(xml: string, tag: string): string[] {
   return elements(xml, tag).map((element) => element.outer);
 }
 
-/** Text of all `<t>` elements in a fragment, joined without separators. */
+/** Text of all `<t>` elements in a fragment, joined without separators. Spreadsheet strings: `_xHHHH_` escapes are decoded. */
 export function joinedText(fragment: string): string {
-  const texts = [...fragment.matchAll(/<t(?:\s[^<>]*)?>([^<]*)<\/t>/g)].map((m) => decodeEntities(m[1] as string));
+  const texts = [...fragment.matchAll(/<t(?:\s[^<>]*)?>([^<]*)<\/t>/g)].map((m) => decodeEscapes(decodeEntities(m[1] as string)));
   return texts.join("");
 }
