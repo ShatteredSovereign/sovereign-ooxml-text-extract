@@ -35,8 +35,11 @@ export interface SharedStringsPart {
 export interface TextPart {
   kind: "text";
   order: PartOrder;
-  /** Convert the part's XML to text, given the shared strings read so far. */
-  toText: (xml: string, shared: readonly string[]) => string;
+  /**
+   * Convert the part's XML to text, given the shared strings read so far and the most text the part
+   * may produce. Returns `null` when the text would be longer than that.
+   */
+  toText: (xml: string, shared: readonly string[], maxChars: number) => string | null;
 }
 
 /** An archive part that holds text, and how to read it. */

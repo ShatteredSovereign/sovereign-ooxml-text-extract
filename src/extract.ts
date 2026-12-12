@@ -26,6 +26,9 @@ import type { ZipEntryMeta } from "./zip.js";
 // is what bounds the work a hostile archive can cause.
 const DEFAULT_MAX_ENTRIES = 1024;
 const DEFAULT_MAX_XML_BYTES = 16 * 1024 * 1024;
+// Text a part may produce, as a multiple of the XML budget. Plain text is never longer than the XML it
+// comes from, but a spreadsheet's shared strings can be reused by any number of cells.
+const TEXT_PER_XML_BYTE = 4;
 const FORMATS: readonly string[] = ["docx", "xlsx", "pptx"];
 
 interface Part {
@@ -93,7 +96,11 @@ function readParts(zip: Buffer, parts: readonly Part[], limits: Partial<ExtractO
     }
     const xml = dropAlternateFallbacks(stripComments(decoded));
     if (kind.kind === "shared-strings") shared = sharedStringTable(xml);
-    else chunks.push(kind.toText(xml, shared));
+    else {
+      const text = kind.toText(xml, shared, TEXT_PER_XML_BYTE * maxXmlBytes);
+      if (text === null) skippedEntries.push({ name: entry.name, reason: "size-limit" });
+      else chunks.push(text);
+    }
   }
 
   return {

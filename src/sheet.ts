@@ -22,9 +22,12 @@ const MAX_COLUMNS = 16_384;
  */
 const MIN_PADDING = MAX_COLUMNS;
 
-/** Tabs still available for padding. Shared by all rows of one worksheet. */
-interface PaddingBudget {
-  remaining: number;
+/** What one worksheet may still spend. Shared by all of its rows. */
+interface Budget {
+  /** Tabs still available for padding. */
+  padding: number;
+  /** Characters of text still available. */
+  chars: number;
 }
 
 /** The zero-based column of a cell reference such as `C1`, or `null` when it has none. */
@@ -51,15 +54,20 @@ function cellText(attributes: string, inner: string, shared: readonly string[]):
  * between them. A reference that does not move right (a repeat or out-of-order cell)
  * is placed after the previous cell instead.
  */
-function rowText(cells: readonly XmlElement[], shared: readonly string[], padding: PaddingBudget): string {
+function rowText(cells: readonly XmlElement[], shared: readonly string[], budget: Budget): string | null {
   let line = "";
   let previous = -1;
   for (const cell of cells) {
     const column = Math.max(columnIndex(attribute(cell.attrs, "r")) ?? 0, previous + 1);
     // Padding is capped so a hostile `r="XFD1"` on thousands of cells cannot multiply the output.
-    const extra = Math.min(column - previous - 1, padding.remaining);
-    padding.remaining -= extra;
-    line += "\t".repeat(previous < 0 ? extra : extra + 1) + cellText(cell.attrs, cell.inner ?? "", shared);
+    const extra = Math.min(column - previous - 1, budget.padding);
+    budget.padding -= extra;
+    const piece = "\t".repeat(previous < 0 ? extra : extra + 1) + cellText(cell.attrs, cell.inner ?? "", shared);
+    // A shared string can be referenced by any number of cells, so a small part can stand for far more
+    // text than it holds. Stop before the text outgrows the budget (or the longest string JavaScript allows).
+    budget.chars -= piece.length;
+    if (budget.chars < 0) return null;
+    line += piece;
     previous = column;
   }
   return line;
@@ -78,17 +86,22 @@ function rowNumber(row: XmlElement): number | null {
  *
  * @param xml - The worksheet part.
  * @param shared - The workbook's shared strings.
+ * @param maxChars - The most text the sheet may produce. Shared strings let a small sheet repeat a
+ *   large string, so output is not bounded by the size of the XML.
+ * @returns The text, or `null` when it would be longer than `maxChars`.
  */
-export function sheetText(xml: string, shared: readonly string[]): string {
+export function sheetText(xml: string, shared: readonly string[], maxChars: number): string | null {
   const rows = elements(xml, "row");
-  const padding = { remaining: Math.max(xml.length, MIN_PADDING) };
+  const budget = { padding: Math.max(xml.length, MIN_PADDING), chars: maxChars };
   const lines: string[] = [];
   let last: number | null = null;
   for (const row of rows.length > 0 ? rows : [{ outer: xml, attrs: "", inner: xml }]) {
     const number = rowNumber(row) ?? (last === null ? null : last + 1);
     if (last !== null && number !== null && number > last + 1) lines.push("");
     if (number !== null) last = Math.max(number, last ?? 0);
-    lines.push(rowText(elements(row.inner ?? "", "c"), shared, padding));
+    const line = rowText(elements(row.inner ?? "", "c"), shared, budget);
+    if (line === null) return null;
+    lines.push(line);
   }
   return lines.join("\n");
 }
