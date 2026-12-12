@@ -41,7 +41,10 @@ export interface ExtractTextOptions extends ExtractOptions {
 
 /** Why an archive entry was not read. */
 export type EntrySkipReason =
-  /** The entry would exceed `maxXmlBytes`, or declares or inflates beyond it. */
+  /**
+   * The entry would exceed `maxXmlBytes`, or declares or inflates beyond it. Also a worksheet whose text
+   * would be more than four times `maxXmlBytes` (shared strings let a small sheet repeat a large string).
+   */
   | "size-limit"
   /** The entry's compressed data is corrupt. */
   | "inflate-error"
