@@ -19,6 +19,14 @@ export interface ExtractOptions {
    * shorter than the limit but is always well-formed.
    */
   maxOutputChars?: number;
+  /**
+   * Optional zip-bomb check on each part's compression ratio (inflated bytes divided by compressed
+   * bytes), applied only to parts that inflate to 1 MiB or more. Default: off. There is no safe
+   * default, because legitimate XML can compress about 1,000:1 (a paragraph of spaces, or many empty
+   * paragraphs), close to deflate's maximum of about 1,032:1. `maxXmlBytes` bounds the cost either way.
+   * Parts over the ratio are skipped with reason `compression-ratio`.
+   */
+  maxCompressionRatio?: number;
 }
 
 /** Options for the text-only entry point, which has no result object to carry diagnostics. */
@@ -33,14 +41,35 @@ export interface ExtractTextOptions extends ExtractOptions {
 
 /** Why an archive entry was not read. */
 export type EntrySkipReason =
-  /** The entry would exceed `maxXmlBytes`, or declares or inflates beyond it. */
+  /**
+   * The entry would exceed `maxXmlBytes`, or declares or inflates beyond it. Also a worksheet whose text
+   * would be more than four times `maxXmlBytes` (shared strings let a small sheet repeat a large string).
+   */
   | "size-limit"
   /** The entry's compressed data is corrupt. */
   | "inflate-error"
   /** The entry uses a compression method other than stored or deflate. */
   | "unsupported-compression"
   /** The entry is encrypted. */
-  | "encrypted";
+  | "encrypted"
+  /** The part is UTF-32, which is not decoded. UTF-8 and UTF-16 are. */
+  | "unsupported-encoding"
+  /** A later copy of a part that is listed more than once; only the first copy is read. */
+  | "duplicate"
+  /** The entry inflated to more than `maxCompressionRatio` times its compressed size. */
+  | "compression-ratio";
+
+/** Why a result has no text, when the input itself explains it. */
+export type EmptyReason =
+  /** The input is not a ZIP archive (or not bytes at all). */
+  | "not-a-zip"
+  /**
+   * The input is an OLE compound file: a password-protected `.docx`, `.xlsx` or `.pptx`,
+   * or a legacy `.doc`, `.xls` or `.ppt`. Neither can be read.
+   */
+  | "encrypted"
+  /** The input is a ZIP archive, but it holds no readable parts for the requested format. */
+  | "no-text-parts";
 
 /** An entry that was found but not read. */
 export interface SkippedEntry {
@@ -60,4 +89,10 @@ export interface Extraction {
   entryLimitReached: boolean;
   /** Entries that matched but could not be read. */
   skippedEntries: SkippedEntry[];
+  /**
+   * Set only when `text` is empty and the input explains why: it is not a ZIP archive, it is an
+   * encrypted or legacy Office container, or it has no readable parts for the format. Absent when
+   * the document was read and simply contains no text.
+   */
+  emptyReason?: EmptyReason;
 }

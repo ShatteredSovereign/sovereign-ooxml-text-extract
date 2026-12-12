@@ -42,22 +42,22 @@ These are documented in the README or were found during review.
 - **A comment that splits an element name** (for example `<w:t<!-- -->ext>`) is simply removed, which can glue the name back together. Office does not write this.
 - **`NaN` for `maxOutputChars` still means "no limit",** because the check is `typeof === "number"` followed by a comparison. Callers should pass a finite integer.
 - **Sheets and slides are ordered by file name** (`sheetN.xml`, `slideN.xml`), not by `workbook.xml` / `presentation.xml`. Hidden sheets are read.
-- **Duplicate part names are concatenated.** Two `word/document.xml` entries in one archive both contribute text.
+- **Duplicate part names.** Only the first copy is read; later copies are reported as `duplicate` (done).
 - **Formulas, dates and booleans.** Cached formula results are read; formulas are not evaluated. Dates appear as the stored serial, booleans as `1` or `0`.
-- **Encoding.** XML parts are decoded as UTF-8. A UTF-16 part reads as empty text.
+- **Encoding.** UTF-8 and UTF-16 are decoded; UTF-32 parts are skipped as `unsupported-encoding`.
 - **Not a general XML parser.** CDATA and unusual namespace prefixes are not handled.
-- **Empty results look alike.** A non-ZIP, an empty document, and the wrong `format` argument all return `text: ""` with no skips. `extractOoxmlText` will not call `onIncomplete` in those cases.
+- **A genuinely empty document is still not distinguished from a document whose text is all in unread parts** (headers, footers). Both return `text: ""` with no `emptyReason`. Inputs that cannot be read are now distinguished by `emptyReason`.
 
 ## Deferred work
 
 Effort is a rough S / M / L for one focused branch and pull request.
 
-1. **Distinguish "not a ZIP", "empty document" and "wrong format" on `Extraction`** (S). A small `emptyReason` would stop callers treating a mislabelled `.pptx` as a blank deck.
+1. **Distinguish "not a ZIP", "empty document" and "wrong format" on `Extraction`** (S). Done: `emptyReason` reports `not-a-zip`, `encrypted` and `no-text-parts`.
 2. **Read `workbook.xml` / `presentation.xml` for order, and accept `.docm` / `.xlsm` / `.pptm` as aliases** (M). Macro-enabled containers use the same parts.
 3. **Optional headers, footers, footnotes, endnotes, comments and alt text, off by default** (M). Useful for LLM ingestion; must stay opt-in so existing output does not change.
 4. **Optional date and boolean formatting** (M). A flag to emit ISO dates and `TRUE`/`FALSE`.
-5. **Avoid copying the input `Buffer`** (S). `Buffer.from(bytes)` doubles large inputs.
-6. **Cap the central-directory walk, and skip duplicate part names** (S).
+5. **Avoid copying the input `Buffer`** (S). Done.
+6. **Cap the central-directory walk, and skip duplicate part names** (S). Duplicates: done. The central-directory walk is already bounded: the entry count is a 16-bit field (at most 65,535), and each step advances at least 46 bytes.
 7. **Bump devDependencies so `npm audit` is clean** (S). Done: vitest 5 on Node 22.12+, and CI runs `npm audit` on the full tree.
 8. **Async or chunked inflate and scan** (L). Only needed on a shared event loop with untrusted uploads at the full XML budget. Until then, a worker is the right answer.
 9. **Format auto-detection from `[Content_Types].xml` or the main part path** (M). The caller must pass `"docx"` today.

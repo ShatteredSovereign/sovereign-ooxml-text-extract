@@ -113,6 +113,19 @@ export function listEntries(zip: Buffer): ZipEntryMeta[] {
   return central.length > 0 ? central : localHeaderEntries(zip);
 }
 
+/** Parts smaller than this are never judged by compression ratio: small parts are cheap either way. */
+const RATIO_FLOOR_BYTES = 1024 * 1024;
+
+/**
+ * True when `data` is suspiciously compressible under `maxRatio`. Only parts of at least
+ * 1 MiB are judged, and only when the caller set a finite, positive ratio.
+ */
+function overRatio(data: Buffer, compressedSize: number, maxRatio: number | undefined): boolean {
+  if (maxRatio === undefined || !Number.isFinite(maxRatio) || maxRatio <= 0) return false;
+  if (data.length < RATIO_FLOOR_BYTES) return false;
+  return data.length > maxRatio * Math.max(1, compressedSize);
+}
+
 /** The outcome of reading one entry: its bytes, or the reason it was skipped. */
 export type ReadResult = { data: Buffer } | { skipped: EntrySkipReason };
 
@@ -122,8 +135,9 @@ export type ReadResult = { data: Buffer } | { skipped: EntrySkipReason };
  * @param zip - The whole archive.
  * @param entry - The entry to read.
  * @param budget - Bytes still available for uncompressed XML.
+ * @param maxRatio - Optional compression-ratio limit (see `maxCompressionRatio`).
  */
-export function readEntry(zip: Buffer, entry: ZipEntryMeta, budget: number): ReadResult {
+export function readEntry(zip: Buffer, entry: ZipEntryMeta, budget: number, maxRatio?: number): ReadResult {
   if (entry.encrypted) return { skipped: "encrypted" };
   if (entry.method !== 0 && entry.method !== 8) return { skipped: "unsupported-compression" };
   if (entry.uncompressedSize > budget) return { skipped: "size-limit" };
@@ -134,7 +148,8 @@ export function readEntry(zip: Buffer, entry: ZipEntryMeta, budget: number): Rea
     return raw.length > budget ? { skipped: "size-limit" } : { data: raw };
   }
   try {
-    return { data: inflateRawSync(raw, { maxOutputLength: Math.max(1, budget) }) };
+    const data = inflateRawSync(raw, { maxOutputLength: Math.max(1, budget) });
+    return overRatio(data, raw.length, maxRatio) ? { skipped: "compression-ratio" } : { data };
   } catch (error) {
     // A deflate stream that inflates past the budget is a size problem, not corruption.
     const code = (error as NodeJS.ErrnoException).code;

@@ -9,6 +9,7 @@
 
 import type { OoxmlFormat } from "./types.js";
 import { sheetText } from "./sheet.js";
+import { outerBlocks } from "./wordml.js";
 import { blocks, joinedText, removeElements, tokenText } from "./xml.js";
 
 // Attribute runs are `[^<>]*`, not `[^>]*`, so a failed match stops at the next
@@ -17,8 +18,12 @@ import { blocks, joinedText, removeElements, tokenText } from "./xml.js";
 // `<w:br w:type="page"/>` is a break with attributes, so breaks accept them. `<w:tab/>` does
 // not: `<w:tab w:val="left" w:pos="720"/>` inside paragraph properties defines a tab stop,
 // not a tab character.
+//
+// A text box is a paragraph inside a paragraph. Its start and every paragraph end inside the outer
+// paragraph read as line breaks, so the box's text sits on its own line(s) instead of running into the words
+// around it ("Floating text boxA square shape..."). The outer paragraph's own end tag is the last one; wordText drops its break.
 const WORD_TOKENS =
-  /<w:t(?:\s[^<>]*)?>(?<text>[^<]*)<\/w:t>|<w:tab\s*\/>(?<tab>)|<w:(?:br|cr)(?:\s[^<>]*)?\/?>(?<br>)/g;
+  /<w:t(?:\s[^<>]*)?>(?<text>[^<]*)<\/w:t>|<w:tab\s*\/>(?<tab>)|(?:<w:(?:br|cr)(?:\s[^<>]*)?\/?>|<\/w:p>|<w:txbxContent(?:\s[^<>]*)?>)(?<br>)/g;
 const SLIDE_TOKENS = /<a:t(?:\s[^<>]*)?>(?<text>[^<]*)<\/a:t>|<a:br(?:\s[^<>]*)?\/?>(?<br>)/g;
 
 /** Sort key: parts are read in ascending order. */
@@ -34,8 +39,11 @@ export interface SharedStringsPart {
 export interface TextPart {
   kind: "text";
   order: PartOrder;
-  /** Convert the part's XML to text, given the shared strings read so far. */
-  toText: (xml: string, shared: readonly string[]) => string;
+  /**
+   * Convert the part's XML to text, given the shared strings read so far and the most text the part
+   * may produce. Returns `null` when the text would be longer than that.
+   */
+  toText: (xml: string, shared: readonly string[], maxChars: number) => string | null;
 }
 
 /** An archive part that holds text, and how to read it. */
@@ -47,16 +55,39 @@ function numberIn(pattern: RegExp, name: string): number | null {
   return match ? Number(match[1]) : null;
 }
 
+const WORKSHEETS = "xl/worksheets/";
+
+/**
+ * The reading-order number of a worksheet part, or `null` when `name` is not one. Excel names worksheets
+ * `sheet1.xml`, `sheet2.xml`, and so on; other writers use `sheet.xml` (number 0), `Sheet1.xml` or `data2.xml`.
+ * The number is the digits that end the file name. Scanned by hand: an archive entry name can be 64 KiB long,
+ * and a regular expression over it that backtracks would be quadratic.
+ */
+function worksheetNumber(name: string): number | null {
+  if (!name.startsWith(WORKSHEETS) || !name.endsWith(".xml")) return null;
+  const base = name.slice(WORKSHEETS.length, -".xml".length);
+  if (base === "" || base.includes("/")) return null;
+  let digits = base.length;
+  while (digits > 0 && base.charCodeAt(digits - 1) >= 48 && base.charCodeAt(digits - 1) <= 57) digits -= 1;
+  return digits === base.length ? 0 : Number(base.slice(digits));
+}
+
 // Tracked changes: text a reviewer deleted (`w:del`) or moved away (`w:moveFrom`) is inside these
 // elements, with its runs still written as ordinary `w:t`. Word shows it struck through; accepting
 // all changes removes it. Inserted and moved-to text (`w:ins`, `w:moveTo`) is kept.
 const TRACKED_DELETIONS = ["w:del", "w:moveFrom"];
+// Ruby (furigana, pinyin): `w:rt` holds the pronunciation guide set above the base text in `w:rubyBase`.
+// Read as text it would be glued to the base ("とうきょう東京"), which no search for either would find.
+const NOT_BODY_TEXT = [...TRACKED_DELETIONS, "w:rt"];
 
-/** Text of a Word document part, as if every tracked change were accepted: one line per paragraph, tabs and breaks kept. */
+/**
+ * Text of a Word document part, as if every tracked change were accepted: one line per paragraph, tabs and
+ * breaks kept. Pronunciation guides above ruby text are left out.
+ */
 function wordText(xml: string): string {
-  const accepted = TRACKED_DELETIONS.reduce((current, tag) => removeElements(current, tag), xml);
-  return blocks(accepted, "w:p")
-    .map((paragraph) => tokenText(paragraph, WORD_TOKENS))
+  const accepted = NOT_BODY_TEXT.reduce((current, tag) => removeElements(current, tag), xml);
+  return outerBlocks(accepted, "w:p")
+    .map((paragraph) => tokenText(paragraph, WORD_TOKENS).slice(0, -1))
     .join("\n");
 }
 
@@ -69,7 +100,7 @@ function slideText(xml: string): string {
 
 /** The strings of an xlsx shared-strings table, with rich-text runs joined. */
 export function sharedStringTable(xml: string): string[] {
-  return blocks(xml, "si").map(joinedText);
+  return blocks(xml, "si").map((item) => joinedText(removeElements(item, "rPh")));
 }
 
 /**
@@ -85,7 +116,7 @@ export function classifyPart(format: OoxmlFormat, name: string): PartKind | null
   }
   if (format === "xlsx") {
     if (name === "xl/sharedStrings.xml") return { kind: "shared-strings", order: [0, 0, name] };
-    const sheet = numberIn(/^xl\/worksheets\/sheet(\d+)\.xml$/, name);
+    const sheet = worksheetNumber(name);
     return sheet === null ? null : { kind: "text", order: [1, sheet, name], toText: sheetText };
   }
   const slide = numberIn(/^ppt\/slides\/slide(\d+)\.xml$/, name);

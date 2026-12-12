@@ -6,6 +6,46 @@ Nothing has been released yet: `package.json` says 0.1.0, but the package is not
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-12
+
+### Added
+
+- XML parts saved as UTF-16 (little-endian or big-endian, with or without a byte-order mark) are read. Before, they read as empty text.
+- A part in UTF-32 is skipped and listed in `skippedEntries` with reason `unsupported-encoding`, instead of reading as empty text.
+- Stress tests: 100,000 paragraphs, 50,000 spreadsheet cells, 1,000 slides with notes, 2,000 mutated archives, and an archive with 65,535 entries.
+
+## [0.1.4] - 2026-12-12
+
+### Changed
+
+- When an archive lists the same text part more than once, only the first copy is read. Later copies are listed in `skippedEntries` with reason `duplicate`. Before, every copy was read and its text repeated. Real Office files do not list a part twice.
+
+## [0.1.3] - 2026-12-12
+
+### Fixed
+
+- Spreadsheet cells no longer include East Asian phonetic guides (ruby, `rPh`) after the text they annotate, in both shared strings and inline strings. `東京` with the guide `トウキョウ` used to read `東京トウキョウ`.
+
+## [0.1.2] - 2026-12-12
+
+### Fixed
+
+- Word paragraphs that contain a text box no longer lose the text after the text box. A text box holds paragraphs of its own, and a paragraph used to end at the first end tag, which belonged to the text box. Paragraphs are now matched with nesting, and the text box's text is read inline.
+- Content written as a markup-compatibility alternative (`mc:AlternateContent`) is read once, from `mc:Choice`. Word writes a text box in both `mc:Choice` and `mc:Fallback`, so its text used to appear twice. A fallback with no choice is still read. This applies to all three formats.
+
+## [0.1.1] - 2026-12-12
+
+### Added
+
+- `emptyReason` on `Extraction` (type `EmptyReason`): when `text` is empty because the input could not be read, it says whether the input is not a ZIP archive (`not-a-zip`), an OLE compound file such as a password-protected or legacy Office file (`encrypted`), or a ZIP archive with no readable parts for the format (`no-text-parts`). `extractOoxmlText` calls `onIncomplete` in these cases. Before, all empty results looked alike.
+- `maxCompressionRatio` option and skip reason `compression-ratio`: an optional per-part compression-ratio check for parts that inflate to 1 MiB or more. Off by default, because legitimate XML can compress about 1,000:1.
+- Hostile-input tests for zip bombs, path-traversal entry names, XXE and billion-laughs payloads, 100,000-deep nesting, malformed and encrypted files, and huge single parts.
+
+### Fixed
+
+- Input that is not bytes (`null`, `undefined`, a number) returns empty text with `emptyReason: "not-a-zip"` instead of throwing a `TypeError`, and `null` options are treated as no options. A string was already read as its UTF-8 bytes.
+- The input `Buffer` is no longer copied before reading.
+
 ### Added
 
 - `extractOoxml` and `extractOoxmlText` for `.docx`, `.xlsx` and `.pptx`.

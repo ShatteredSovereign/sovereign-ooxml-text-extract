@@ -23,18 +23,71 @@ function fromCodePoint(codePoint: number): string | null {
   return String.fromCodePoint(codePoint);
 }
 
+// One character reference. Sticky, so it matches only at the position it is aimed at.
+const REFERENCE = /&(?:#(\d+)|#x([0-9a-fA-F]+)|([a-z]+));/y;
+// Code units turned into a string per call; keeps String.fromCharCode's argument list small.
+const UNITS_PER_CHUNK = 8192;
+
+/** What a reference matched by {@link REFERENCE} stands for, or `null` when it is not a valid one. */
+function referenceValue(match: RegExpExecArray): string | null {
+  const [, dec, hex, name] = match;
+  if (dec !== undefined) return fromCodePoint(Number.parseInt(dec, 10));
+  if (hex !== undefined) return fromCodePoint(Number.parseInt(hex, 16));
+  // The pattern guarantees `name` is set when neither number form matched.
+  return NAMED_ENTITIES[name as string] ?? null;
+}
+
+/** The first `length` code units of `units` as a string. */
+function stringOf(units: Uint16Array, length: number): string {
+  const pieces: string[] = [];
+  for (let at = 0; at < length; at += UNITS_PER_CHUNK) {
+    pieces.push(String.fromCharCode(...units.subarray(at, Math.min(length, at + UNITS_PER_CHUNK))));
+  }
+  return pieces.join("");
+}
+
 /**
  * Decode the five predefined XML entities and numeric character references in
  * a single pass, so `&amp;lt;` becomes `&lt;` and not `<`. Unknown or invalid
  * references are left as written.
+ *
+ * Decoded text goes straight into one preallocated buffer (decoding never makes text
+ * longer, because a reference is at least three characters and stands for at most two
+ * code units). A `replace` callback instead keeps one small string per reference alive until
+ * it can join them, which for a part made of references (a 15 KB file can inflate to
+ * 15.5 MiB of `&amp;`) needs about 50 times the part's size in memory.
  */
 export function decodeEntities(text: string): string {
-  return text.replace(/&(?:#(\d+)|#x([0-9a-fA-F]+)|([a-z]+));/g, (whole: string, dec?: string, hex?: string, name?: string) => {
-    if (dec !== undefined) return fromCodePoint(Number.parseInt(dec, 10)) ?? whole;
-    if (hex !== undefined) return fromCodePoint(Number.parseInt(hex, 16)) ?? whole;
-    // The pattern guarantees `name` is set when neither number form matched.
-    return NAMED_ENTITIES[name as string] ?? whole;
-  });
+  let at = text.indexOf("&");
+  if (at === -1) return text;
+  const units = new Uint16Array(text.length);
+  let length = 0;
+  let cursor = 0;
+  while (at !== -1) {
+    while (cursor < at) units[length++] = text.charCodeAt(cursor++);
+    REFERENCE.lastIndex = at;
+    const match = REFERENCE.exec(text);
+    const decoded = match === null ? null : referenceValue(match);
+    if (match === null || decoded === null) {
+      // Not a reference: keep the ampersand and carry on from the next character.
+      units[length++] = 0x26;
+      cursor = at + 1;
+    } else {
+      for (let i = 0; i < decoded.length; i++) units[length++] = decoded.charCodeAt(i);
+      cursor = at + match[0].length;
+    }
+    at = text.indexOf("&", cursor);
+  }
+  while (cursor < text.length) units[length++] = text.charCodeAt(cursor++);
+  return stringOf(units, length);
+}
+
+/**
+ * Decode `_xHHHH_` escapes, the way spreadsheet XML writes characters it cannot hold (`_x000D_` is a
+ * carriage return; `_x005F_` is a literal underscore, so `_x005F_x000D_` reads as the text `_x000D_`).
+ */
+export function decodeEscapes(text: string): string {
+  return text.replace(/_x([0-9a-fA-F]{4})_/g, (_whole: string, hex: string) => String.fromCharCode(Number.parseInt(hex, 16)));
 }
 
 /**
@@ -204,8 +257,8 @@ export function blocks(xml: string, tag: string): string[] {
   return elements(xml, tag).map((element) => element.outer);
 }
 
-/** Text of all `<t>` elements in a fragment, joined without separators. */
+/** Text of all `<t>` elements in a fragment, joined without separators. Spreadsheet strings: `_xHHHH_` escapes are decoded. */
 export function joinedText(fragment: string): string {
-  const texts = [...fragment.matchAll(/<t(?:\s[^<>]*)?>([^<]*)<\/t>/g)].map((m) => decodeEntities(m[1] as string));
+  const texts = [...fragment.matchAll(/<t(?:\s[^<>]*)?>([^<]*)<\/t>/g)].map((m) => decodeEscapes(decodeEntities(m[1] as string)));
   return texts.join("");
 }
