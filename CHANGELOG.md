@@ -6,6 +6,14 @@ Nothing has been released yet: `package.json` says 0.1.0, but the package is not
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-12
+
+### Added
+
+- XML parts saved as UTF-16 (little-endian or big-endian, with or without a byte-order mark) are read. Before, they read as empty text.
+- A part in UTF-32 is skipped and listed in `skippedEntries` with reason `unsupported-encoding`, instead of reading as empty text.
+- Stress tests: 100,000 paragraphs, 50,000 spreadsheet cells, 1,000 slides with notes, 2,000 mutated archives, and an archive with 65,535 entries.
+
 ## [0.1.4] - 2026-12-12
 
 ### Changed

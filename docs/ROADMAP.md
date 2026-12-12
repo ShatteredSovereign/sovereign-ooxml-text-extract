@@ -44,7 +44,7 @@ These are documented in the README or were found during review.
 - **Sheets and slides are ordered by file name** (`sheetN.xml`, `slideN.xml`), not by `workbook.xml` / `presentation.xml`. Hidden sheets are read.
 - **Duplicate part names.** Only the first copy is read; later copies are reported as `duplicate` (done).
 - **Formulas, dates and booleans.** Cached formula results are read; formulas are not evaluated. Dates appear as the stored serial, booleans as `1` or `0`.
-- **Encoding.** XML parts are decoded as UTF-8. A UTF-16 part reads as empty text.
+- **Encoding.** UTF-8 and UTF-16 are decoded; UTF-32 parts are skipped as `unsupported-encoding`.
 - **Not a general XML parser.** CDATA and unusual namespace prefixes are not handled.
 - **A genuinely empty document is still not distinguished from a document whose text is all in unread parts** (headers, footers). Both return `text: ""` with no `emptyReason`. Inputs that cannot be read are now distinguished by `emptyReason`.
 

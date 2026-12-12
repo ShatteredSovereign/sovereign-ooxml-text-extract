@@ -15,6 +15,7 @@ import type {
   OoxmlFormat,
   SkippedEntry,
 } from "./types.js";
+import { decodeXml } from "./encoding.js";
 import { containerProblem, toBuffer } from "./input.js";
 import { dropAlternateFallbacks } from "./wordml.js";
 import { stripComments } from "./xml.js";
@@ -85,7 +86,12 @@ function readParts(zip: Buffer, parts: readonly Part[], limits: Partial<ExtractO
     seen.add(entry.name);
     read += 1;
     used += result.data.length;
-    const xml = dropAlternateFallbacks(stripComments(result.data.toString("utf8")));
+    const decoded = decodeXml(result.data);
+    if (decoded === null) {
+      skippedEntries.push({ name: entry.name, reason: "unsupported-encoding" });
+      continue;
+    }
+    const xml = dropAlternateFallbacks(stripComments(decoded));
     if (kind.kind === "shared-strings") shared = sharedStringTable(xml);
     else chunks.push(kind.toText(xml, shared));
   }
