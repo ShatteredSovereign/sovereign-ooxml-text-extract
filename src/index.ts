@@ -5,6 +5,7 @@
  */
 
 export type {
+  EmptyReason,
   EntrySkipReason,
   ExtractOptions,
   ExtractTextOptions,

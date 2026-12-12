@@ -7,7 +7,15 @@
 import { classifyPart, compareParts, sharedStringTable } from "./formats.js";
 import { assembleText } from "./output.js";
 import type { PartKind } from "./formats.js";
-import type { ExtractOptions, ExtractTextOptions, Extraction, OoxmlFormat, SkippedEntry } from "./types.js";
+import type {
+  EmptyReason,
+  ExtractOptions,
+  ExtractTextOptions,
+  Extraction,
+  OoxmlFormat,
+  SkippedEntry,
+} from "./types.js";
+import { containerProblem, toBuffer } from "./input.js";
 import { stripComments } from "./xml.js";
 import { listEntries, readEntry } from "./zip.js";
 import type { ZipEntryMeta } from "./zip.js";
@@ -23,6 +31,15 @@ interface Part {
   kind: PartKind;
 }
 
+/**
+ * `options` as given, or `{}` when a plain-JavaScript caller passed `null` or `undefined`.
+ * The cast only widens the declared type to what can arrive at runtime.
+ */
+function given<T extends object>(options: T): Partial<T> {
+  const value: unknown = options;
+  return value === null || value === undefined ? {} : options;
+}
+
 /** Select the entries that hold text for `format`, in reading order. */
 function selectParts(zip: Buffer, format: OoxmlFormat): Part[] {
   const parts: Part[] = [];
@@ -31,6 +48,46 @@ function selectParts(zip: Buffer, format: OoxmlFormat): Part[] {
     if (kind) parts.push({ entry, kind });
   }
   return parts.sort((a, b) => compareParts(a.kind.order, b.kind.order));
+}
+
+/** What reading the selected parts produced. */
+interface PartsRead {
+  chunks: string[];
+  read: number;
+  skippedEntries: SkippedEntry[];
+  stoppedEarly: boolean;
+}
+
+/** Read the selected parts in order, within the entry and byte limits, recording skips. */
+function readParts(zip: Buffer, parts: readonly Part[], limits: Partial<ExtractOptions>): PartsRead {
+  const maxEntries = limits.maxEntries ?? DEFAULT_MAX_ENTRIES;
+  const maxXmlBytes = limits.maxXmlBytes ?? DEFAULT_MAX_XML_BYTES;
+  const skippedEntries: SkippedEntry[] = [];
+  const chunks: string[] = [];
+  let shared: string[] = [];
+  let used = 0;
+  let read = 0;
+
+  for (const { entry, kind } of parts) {
+    if (read >= maxEntries) break;
+    const result = readEntry(zip, entry, maxXmlBytes - used, limits.maxCompressionRatio);
+    if ("skipped" in result) {
+      skippedEntries.push({ name: entry.name, reason: result.skipped });
+      continue;
+    }
+    read += 1;
+    used += result.data.length;
+    const xml = stripComments(result.data.toString("utf8"));
+    if (kind.kind === "shared-strings") shared = sharedStringTable(xml);
+    else chunks.push(kind.toText(xml, shared));
+  }
+
+  return {
+    chunks,
+    read,
+    skippedEntries,
+    stoppedEarly: read >= maxEntries && parts.length > read + skippedEntries.length,
+  };
 }
 
 /**
@@ -61,43 +118,40 @@ export function extractOoxml(
   if (!FORMATS.includes(format)) {
     throw new TypeError(`Unsupported format "${format as string}". Expected docx, xlsx or pptx.`);
   }
-  const maxEntries = options.maxEntries ?? DEFAULT_MAX_ENTRIES;
-  const maxXmlBytes = options.maxXmlBytes ?? DEFAULT_MAX_XML_BYTES;
-  const zip = Buffer.from(bytes);
+  // Callers in plain JavaScript can pass null; treat it as "no options".
+  const limits = given(options);
+  const zip = toBuffer(bytes);
+  if (zip === null) return empty("not-a-zip");
+  const problem = containerProblem(zip);
+  if (problem !== null) return empty(problem);
   const parts = selectParts(zip, format);
 
-  const skippedEntries: SkippedEntry[] = [];
-  const chunks: string[] = [];
-  let shared: string[] = [];
-  let used = 0;
-  let read = 0;
-
-  for (const { entry, kind } of parts) {
-    if (read >= maxEntries) break;
-    const result = readEntry(zip, entry, maxXmlBytes - used);
-    if ("skipped" in result) {
-      skippedEntries.push({ name: entry.name, reason: result.skipped });
-      continue;
-    }
-    read += 1;
-    used += result.data.length;
-    const xml = stripComments(result.data.toString("utf8"));
-    if (kind.kind === "shared-strings") shared = sharedStringTable(xml);
-    else chunks.push(kind.toText(xml, shared));
-  }
-
-  const { text, truncated } = assembleText(chunks, options.maxOutputChars);
-  return {
+  const { chunks, read, skippedEntries, stoppedEarly } = readParts(zip, parts, limits);
+  const { text, truncated } = assembleText(chunks, limits.maxOutputChars);
+  const extraction: Extraction = {
     text,
     truncated,
-    entryLimitReached: read >= maxEntries && parts.length > read + skippedEntries.length,
+    entryLimitReached: stoppedEarly,
     skippedEntries,
   };
+  // No part for this format was found or read: say whether the archive simply has none.
+  if (text === "" && read === 0 && skippedEntries.length === 0) extraction.emptyReason = "no-text-parts";
+  return extraction;
+}
+
+/** An empty result that explains why the input could not be read. */
+function empty(reason: EmptyReason): Extraction {
+  return { text: "", truncated: false, entryLimitReached: false, skippedEntries: [], emptyReason: reason };
 }
 
 /** True when `extraction`'s text is not the whole document. */
 function isIncomplete(extraction: Extraction): boolean {
-  return extraction.truncated || extraction.entryLimitReached || extraction.skippedEntries.length > 0;
+  return (
+    extraction.truncated ||
+    extraction.entryLimitReached ||
+    extraction.skippedEntries.length > 0 ||
+    extraction.emptyReason !== undefined
+  );
 }
 
 /**
@@ -118,7 +172,7 @@ export function extractOoxmlText(
   format: OoxmlFormat,
   options: ExtractTextOptions = {},
 ): string {
-  const { onIncomplete, ...limits } = options;
+  const { onIncomplete, ...limits } = given(options);
   const extraction = extractOoxml(bytes, format, limits);
   if (onIncomplete && isIncomplete(extraction)) onIncomplete(extraction);
   return extraction.text;

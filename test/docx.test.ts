@@ -68,6 +68,7 @@ describe("docx", () => {
       truncated: false,
       entryLimitReached: false,
       skippedEntries: [],
+      emptyReason: "no-text-parts",
     });
   });
 });

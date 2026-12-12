@@ -6,6 +6,19 @@ Nothing has been released yet: `package.json` says 0.1.0, but the package is not
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-12
+
+### Added
+
+- `emptyReason` on `Extraction` (type `EmptyReason`): when `text` is empty because the input could not be read, it says whether the input is not a ZIP archive (`not-a-zip`), an OLE compound file such as a password-protected or legacy Office file (`encrypted`), or a ZIP archive with no readable parts for the format (`no-text-parts`). `extractOoxmlText` calls `onIncomplete` in these cases. Before, all empty results looked alike.
+- `maxCompressionRatio` option and skip reason `compression-ratio`: an optional per-part compression-ratio check for parts that inflate to 1 MiB or more. Off by default, because legitimate XML can compress about 1,000:1.
+- Hostile-input tests for zip bombs, path-traversal entry names, XXE and billion-laughs payloads, 100,000-deep nesting, malformed and encrypted files, and huge single parts.
+
+### Fixed
+
+- Input that is not bytes (`null`, `undefined`, a number) returns empty text with `emptyReason: "not-a-zip"` instead of throwing a `TypeError`, and `null` options are treated as no options. A string was already read as its UTF-8 bytes.
+- The input `Buffer` is no longer copied before reading.
+
 ### Added
 
 - `extractOoxml` and `extractOoxmlText` for `.docx`, `.xlsx` and `.pptx`.
