@@ -37,3 +37,16 @@ describe("duplicate part names", () => {
     expect(extractOoxml(zip, "xlsx").text).toBe("first");
   });
 });
+
+describe("duplicate part names when the first copy cannot be read", () => {
+  it("reads a later copy when the first copy is corrupt", () => {
+    const zip = buildZip([
+      { name: "word/document.xml", content: "x", method: 8, rawData: Buffer.from([0xff, 0xff, 0xff, 0xff]) },
+      { name: "word/document.xml", content: doc("second") },
+    ]);
+    expect(extractOoxml(zip, "docx")).toMatchObject({
+      text: "second",
+      skippedEntries: [{ name: "word/document.xml", reason: "inflate-error" }],
+    });
+  });
+});
