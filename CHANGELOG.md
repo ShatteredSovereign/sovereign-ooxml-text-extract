@@ -6,6 +6,12 @@ Nothing has been released yet: `package.json` says 0.1.0, but the package is not
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-12
+
+### Fixed
+
+- Spreadsheet cells no longer include East Asian phonetic guides (ruby, `rPh`) after the text they annotate, in both shared strings and inline strings. `東京` with the guide `トウキョウ` used to read `東京トウキョウ`.
+
 ## [0.1.2] - 2026-12-12
 
 ### Fixed

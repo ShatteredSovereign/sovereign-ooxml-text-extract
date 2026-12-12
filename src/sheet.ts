@@ -10,7 +10,7 @@
  * @packageDocumentation
  */
 
-import { attribute, decodeEntities, elements, joinedText } from "./xml.js";
+import { attribute, decodeEntities, elements, joinedText, removeElements } from "./xml.js";
 import type { XmlElement } from "./xml.js";
 
 /** Columns in a worksheet (A to XFD). References beyond it are not trusted. */
@@ -39,7 +39,7 @@ function columnIndex(reference: string | undefined): number | null {
 /** The display text of one cell, given its attributes and inner XML. */
 function cellText(attributes: string, inner: string, shared: readonly string[]): string {
   const type = attribute(attributes, "t");
-  if (type === "inlineStr") return joinedText(inner);
+  if (type === "inlineStr") return joinedText(removeElements(inner, "rPh"));
   const value = /<v(?:\s[^<>]*)?>([^<]*)<\/v>/.exec(inner)?.[1];
   if (value === undefined) return "";
   if (type === "s") return shared[Number(value)] ?? "";

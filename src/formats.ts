@@ -70,7 +70,7 @@ function slideText(xml: string): string {
 
 /** The strings of an xlsx shared-strings table, with rich-text runs joined. */
 export function sharedStringTable(xml: string): string[] {
-  return blocks(xml, "si").map(joinedText);
+  return blocks(xml, "si").map((item) => joinedText(removeElements(item, "rPh")));
 }
 
 /**
