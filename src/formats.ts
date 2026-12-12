@@ -18,8 +18,12 @@ import { blocks, joinedText, removeElements, tokenText } from "./xml.js";
 // `<w:br w:type="page"/>` is a break with attributes, so breaks accept them. `<w:tab/>` does
 // not: `<w:tab w:val="left" w:pos="720"/>` inside paragraph properties defines a tab stop,
 // not a tab character.
+//
+// A text box is a paragraph inside a paragraph. Its start and every paragraph end inside the outer
+// paragraph read as line breaks, so the box's text sits on its own line(s) instead of running into the words
+// around it ("Floating text boxA square shape..."). The outer paragraph's own end tag is the last one; wordText drops its break.
 const WORD_TOKENS =
-  /<w:t(?:\s[^<>]*)?>(?<text>[^<]*)<\/w:t>|<w:tab\s*\/>(?<tab>)|<w:(?:br|cr)(?:\s[^<>]*)?\/?>(?<br>)/g;
+  /<w:t(?:\s[^<>]*)?>(?<text>[^<]*)<\/w:t>|<w:tab\s*\/>(?<tab>)|(?:<w:(?:br|cr)(?:\s[^<>]*)?\/?>|<\/w:p>|<w:txbxContent(?:\s[^<>]*)?>)(?<br>)/g;
 const SLIDE_TOKENS = /<a:t(?:\s[^<>]*)?>(?<text>[^<]*)<\/a:t>|<a:br(?:\s[^<>]*)?\/?>(?<br>)/g;
 
 /** Sort key: parts are read in ascending order. */
@@ -83,7 +87,7 @@ const NOT_BODY_TEXT = [...TRACKED_DELETIONS, "w:rt"];
 function wordText(xml: string): string {
   const accepted = NOT_BODY_TEXT.reduce((current, tag) => removeElements(current, tag), xml);
   return outerBlocks(accepted, "w:p")
-    .map((paragraph) => tokenText(paragraph, WORD_TOKENS))
+    .map((paragraph) => tokenText(paragraph, WORD_TOKENS).slice(0, -1))
     .join("\n");
 }
 

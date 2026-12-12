@@ -16,25 +16,29 @@ const textbox = (inner: string): string =>
 describe("text boxes inside a paragraph", () => {
   it("keeps the paragraph text that follows a text box", () => {
     expect(text(para(run("Before box ") + textbox(para(run("Box text"))) + run(" after box")) + para(run("next")))).toBe(
-      "Before box Box text after box\nnext",
+      "Before box \nBox text\n after box\nnext",
     );
   });
 
+  it("puts each text box paragraph on its own line, so neighbouring boxes do not run together", () => {
+    expect(text(para(textbox(para(run("one")) + para(run("two"))) + textbox(para(run("three")))))).toBe("one\ntwo\n\nthree");
+  });
+
   it("reads a text box that comes after the paragraph text", () => {
-    expect(text(para(run("body") + textbox(para(run("box")))))).toBe("bodybox");
+    expect(text(para(run("body") + textbox(para(run("box")))))).toBe("body\nbox");
   });
 
   it("handles text boxes nested inside text boxes", () => {
-    expect(text(para(run("a ") + textbox(para(run("b ") + textbox(para(run("c"))) + run(" d"))) + run(" e")))).toBe("a b c d e");
+    expect(text(para(run("a ") + textbox(para(run("b ") + textbox(para(run("c"))) + run(" d"))) + run(" e")))).toBe("a \nb \nc\n d\n e");
   });
 
   it("reads an empty self-closing paragraph next to a text box", () => {
-    expect(text("<w:p/>" + para(textbox("<w:p/>" + para(run("box")))) + para(run("end")))).toBe("box\nend");
+    expect(text("<w:p/>" + para(textbox("<w:p/>" + para(run("box")))) + para(run("end")))).toBe("box\n\nend");
   });
 
   it("still drops deleted text inside a text box", () => {
     const deleted = "<w:del><w:r><w:t>gone</w:t></w:r></w:del>";
-    expect(text(para(run("keep ") + textbox(para(run("box ") + deleted))))).toBe("keep box ");
+    expect(text(para(run("keep ") + textbox(para(run("box ") + deleted))))).toBe("keep \nbox ");
   });
 
   it("stops at a paragraph start tag that is cut off before its end", () => {
@@ -56,7 +60,7 @@ describe("markup compatibility alternatives", () => {
       "<w:drawing><w:txbxContent>" + para(run("Box text")) + "</w:txbxContent></w:drawing></mc:Choice>" +
       "<mc:Fallback><w:pict><w:txbxContent>" + para(run("Box text")) + "</w:txbxContent></w:pict></mc:Fallback>" +
       "</mc:AlternateContent></w:r>";
-    expect(text(para(run("Before box ") + alt + run(" after box")))).toBe("Before box Box text after box");
+    expect(text(para(run("Before box ") + alt + run(" after box")))).toBe("Before box \nBox text\n after box");
   });
 
   it("reads mc:Fallback when there is no mc:Choice", () => {
