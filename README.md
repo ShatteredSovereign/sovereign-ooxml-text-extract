@@ -85,6 +85,20 @@ Types `EmptyReason`, `OoxmlFormat`, `ExtractOptions`, `ExtractTextOptions`, `Ext
 - **Legacy formats.** `.doc`, `.xls`, `.ppt`, OpenDocument and Pages/Numbers/Keynote files are not supported.
 - **Tested** with synthetic archives and with small files written by python-docx, openpyxl and python-pptx (`test/fixtures/`). A play test also ran about 720 public test files (Apache POI, python-docx, python-pptx) and compared the text with LibreOffice's own conversion; what it found is fixed above. It has not been run against a large corpus of documents from Word, Excel and PowerPoint themselves.
 
+## Report a bug or request a feature
+
+```sh
+npx sovereign-ooxml-text-extract feedback
+```
+
+If the package is not installed in the current project, run `npx github:ShatteredSovereign/sovereign-ooxml-text-extract feedback` instead.
+
+It asks what went wrong (or what you would like), drafts the issue with your package, Node.js and operating system versions, and opens a pre-filled GitHub issue. You read it, edit it and submit it from your own GitHub account. The tool sends nothing itself: no telemetry, no server and no token.
+
+Before the draft is shown, home-directory paths, API keys and tokens, e-mail addresses and environment-variable values are removed. That is pattern matching, so it can miss an unusual secret: read the draft before you submit it.
+
+Useful options: `--bug` or `--feature`, `--title`, `--message`, `--error-file <path>` (attach a log), `--out <path>` (save the full text), `--no-open` (print the link only) and `--help`. In code, `buildFeedbackReport()` and `feedbackUrl()` do the same job and return the link without opening anything.
+
 ## Development
 
 ```sh

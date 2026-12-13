@@ -14,3 +14,15 @@ export type {
   SkippedEntry,
 } from "./types.js";
 export { extractOoxml, extractOoxmlText } from "./extract.js";
+
+export { buildFeedbackReport, detectContext, feedbackUrl, redactText } from "./feedback.js";
+export type {
+  FeedbackContext,
+  FeedbackField,
+  FeedbackInput,
+  FeedbackKind,
+  FeedbackLink,
+  FeedbackReport,
+  FeedbackUrlOptions,
+  RedactOptions,
+} from "./feedback.js";

@@ -6,6 +6,10 @@ Nothing has been released yet: `package.json` says 0.1.0, but the package is not
 
 ## [Unreleased]
 
+### Added
+
+- `npx sovereign-ooxml-text-extract feedback`: drafts a bug report or feature request, with versions attached and home paths, keys, tokens, e-mail addresses and environment values removed, and opens a pre-filled GitHub issue for the user to review and submit. It sends nothing itself. The same is available in code as `buildFeedbackReport()`, `feedbackUrl()` and `redactText()`. The issue forms gained a link to it and an optional version field on feature requests. The package now has a `bin` entry that does only this.
+
 ## [0.1.5] - 2026-12-12
 
 ### Added

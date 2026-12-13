@@ -13,6 +13,9 @@
       "import": "./dist/index.js"
     }
   },
+  "bin": {
+    "sovereign-ooxml-text-extract": "./dist/feedbackBin.js"
+  },
   "files": [
     "dist",
     "README.md",

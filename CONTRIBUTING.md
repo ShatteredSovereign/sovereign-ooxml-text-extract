@@ -16,6 +16,8 @@ Working on this repository needs Node.js 22.22.2 or newer on the 22 line, or 24.
 | File | Responsibility |
 | --- | --- |
 | `src/index.ts` | The only public entry point. |
+| `src/feedback.ts` | Redaction, report building and the pre-filled issue link. Pure; no network. Its field ids must match `.github/ISSUE_TEMPLATE/*.yml` (a test checks this). |
+| `src/feedbackCli.ts`, `src/feedbackSystem.ts`, `src/feedbackBin.ts` | The `feedback` command: flags and questions, then browser, `gh` and terminal glue. `feedbackBin.ts` is only the entry point. |
 | `src/types.ts` | Public types: `OoxmlFormat`, `ExtractOptions`, `ExtractTextOptions`, `Extraction`, `SkippedEntry`, `EntrySkipReason`. |
 | `src/extract.ts` | `extractOoxml` and `extractOoxmlText`: selects parts, applies limits, assembles the result. |
 | `src/formats.ts` | Per-format knowledge: which archive parts hold text, and how each part's XML becomes text. |
