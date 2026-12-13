@@ -8,6 +8,7 @@
  * every accepted byte container. Each must return promptly without throwing.
  */
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { deflateRawSync } from "node:zlib";
@@ -214,6 +215,20 @@ for (const [name, fn] of checks) {
     failed++;
     console.log(`FAIL ${name}\n${String(err?.stack ?? err)}`);
   }
+}
+// The feedback command, run from the installed copy: it must print a pre-filled link and send nothing.
+try {
+  const bin = join(process.cwd(), "node_modules", "sovereign-ooxml-text-extract", "dist", "feedbackBin.js");
+  const out = execFileSync(process.execPath, [bin, "feedback", "--bug", "--title", "Smoke", "--message", "Smoke test report", "--no-open"], {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  assert.match(out, /https:\/\/github\.com\/ShatteredSovereign\/sovereign-ooxml-text-extract\/issues\/new\?template=bug_report\.yml&title=Smoke/);
+  assert.match(out, /nothing has been sent/);
+  console.log("ok   feedback command prints a pre-filled issue link");
+} catch (err) {
+  failed++;
+  console.log(`FAIL feedback command\n${String(err?.stack ?? err)}`);
 }
 if (failed > 0) {
   console.error(`${String(failed)} smoke check(s) failed`);
