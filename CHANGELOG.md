@@ -4,6 +4,8 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-22
+
 ### Added
 
 - `npx sovereign-ooxml-text-extract extract <file> [--json] [--format docx|xlsx|pptx]`: prints the plain text of a `.docx`, `.xlsx` or `.pptx` file (`.docm`, `.xlsm` and `.pptm` too), or the full result as JSON. The file is refused before reading when it is over 256 MiB, and error messages escape control characters. Exit codes: 0 done, 1 unreadable or not a document, 2 wrong usage. `--help` and `--version` work on the command and on `extract`. `feedback` works as before. The fresh-install smoke test now runs `extract` on the real fixtures.
