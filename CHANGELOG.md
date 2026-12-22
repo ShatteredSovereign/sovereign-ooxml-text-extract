@@ -4,6 +4,8 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-12-21
+
 ### Fixed
 
 - A Word part made of many start tags that never reach a closing `>` (for example 400,000 repeats of `<w:p a="`, 3.2 MB) took about 12 seconds to read, and over a minute at twice that size, because each tag searched to the end of the part for a `>` that was not there. It now stops at the first such tag and finishes in about 20 ms. The inputs sit well inside the default 16 MiB budget, so `maxXmlBytes` did not bound the cost. Found by the new scaling probe in `scripts/benchmark.mjs`; the regression tests are in `test/hostile-xml.test.ts` and `test/docx-nested-paragraphs.test.ts`. Output is unchanged for every input that finished before.

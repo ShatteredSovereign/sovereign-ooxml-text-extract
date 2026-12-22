@@ -1,6 +1,6 @@
 {
   "name": "sovereign-ooxml-text-extract",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Dependency-free text extraction from .docx, .xlsx and .pptx files, with zip-bomb protection.",
   "license": "MIT",
   "author": "Tyler Tolbert",
