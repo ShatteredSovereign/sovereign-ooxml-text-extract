@@ -18,10 +18,13 @@ Working on this repository needs Node.js 22.22.2 or newer on the 22 line, or 24.
 | `src/index.ts` | The only public entry point. |
 | `src/feedback.ts` | Redaction, report building and the pre-filled issue link. Pure; no network. Its field ids must match `.github/ISSUE_TEMPLATE/*.yml` (a test checks this). |
 | `src/feedbackCli.ts`, `src/feedbackSystem.ts`, `src/feedbackBin.ts` | The `feedback` command: flags and questions, then browser, `gh` and terminal glue. `feedbackBin.ts` is only the entry point. |
+| `src/cliMain.ts` | Dispatches the executable's commands: `extract`, `feedback`, help and version. `feedbackBin.ts` calls it. |
+| `src/cliArgs.ts`, `src/extractCli.ts` | The `extract` command: argument parsing, then a size-bounded file read, extraction and output. |
 | `src/types.ts` | Public types: `OoxmlFormat`, `ExtractOptions`, `ExtractTextOptions`, `Extraction`, `SkippedEntry`, `EntrySkipReason`. |
 | `src/extract.ts` | `extractOoxml` and `extractOoxmlText`: selects parts, applies limits, assembles the result. |
 | `src/formats.ts` | Per-format knowledge: which archive parts hold text, and how each part's XML becomes text. |
 | `src/sheet.ts` | Worksheet text: cells in their grid columns, skipped rows, and the cap on padding. Internal. |
+| `src/workbook.ts` | Workbook sheet order: `xl/workbook.xml` sheet entries resolved through `xl/_rels/workbook.xml.rels`. Internal. |
 | `src/xml.ts` | Regex-based helpers for Office XML: entity decoding, attribute reading, paragraph tokens, block extraction. Internal. |
 | `src/zip.ts` | Bounds-checked ZIP reader (central directory with local-header fallback) and size-limited inflate. Internal. |
 | `src/output.ts` | Joining part text, tidying blank lines and applying the output limit without splitting a surrogate pair. Internal. |

@@ -9,7 +9,8 @@
  */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deflateRawSync } from "node:zlib";
 import { extractOoxml, extractOoxmlText } from "sovereign-ooxml-text-extract";
@@ -216,6 +217,77 @@ for (const [name, fn] of checks) {
     console.log(`FAIL ${name}\n${String(err?.stack ?? err)}`);
   }
 }
+// The extract command, run from the installed copy through the package's bin entry.
+const cliDir = mkdtempSync(join(tmpdir(), "ooxml-smoke-cli-"));
+const bin = join(process.cwd(), "node_modules", "sovereign-ooxml-text-extract", "dist", "feedbackBin.js");
+function cli(args) {
+  try {
+    const stdout = execFileSync(process.execPath, [bin, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    return { code: 0, stdout };
+  } catch (err) {
+    return { code: err.status, stdout: String(err.stdout ?? ""), stderr: String(err.stderr ?? "") };
+  }
+}
+const cliChecks = [
+  [
+    "extract command prints the text of a real docx",
+    () => {
+      const result = cli(["extract", join(fixtures, "sample.docx")]);
+      assert.equal(result.code, 0);
+      assert.equal(result.stdout, "Quarterly summary\nRevenue grew 4 & 5 < 6, caf\u00e9.\nItem\nAmount\nHosting\n120\n");
+    },
+  ],
+  [
+    "extract --json prints the full result of a real xlsx",
+    () => {
+      const result = cli(["extract", join(fixtures, "sample.xlsx"), "--json"]);
+      assert.equal(result.code, 0);
+      const parsed = JSON.parse(result.stdout);
+      assert.equal(parsed.text, extractOoxmlText(fixture("xlsx"), "xlsx"));
+      assert.deepEqual(parsed.skippedEntries, []);
+    },
+  ],
+  [
+    "extract reads a real pptx",
+    () => {
+      const result = cli(["extract", join(fixtures, "sample.pptx")]);
+      assert.equal(result.code, 0);
+      assert.ok(result.stdout.startsWith("First slide\n"));
+    },
+  ],
+  [
+    "extract fails cleanly on a missing file and on a file that is not a document",
+    () => {
+      const missing = cli(["extract", join(cliDir, "missing.docx")]);
+      assert.equal(missing.code, 1);
+      assert.match(missing.stderr, /no such file/);
+      const junk = join(cliDir, "junk.docx");
+      writeFileSync(junk, "not a zip");
+      const bad = cli(["extract", junk]);
+      assert.equal(bad.code, 1);
+      assert.match(bad.stderr, /not a ZIP archive/);
+      assert.equal(cli(["extract"]).code, 2);
+    },
+  ],
+  [
+    "--version prints the installed version, and an unknown command exits 2",
+    () => {
+      const pkg = JSON.parse(readFileSync(join(process.cwd(), "node_modules", "sovereign-ooxml-text-extract", "package.json"), "utf8"));
+      assert.equal(cli(["--version"]).stdout, pkg.version + "\n");
+      assert.equal(cli(["frobnicate"]).code, 2);
+    },
+  ],
+];
+for (const [name, fn] of cliChecks) {
+  try {
+    fn();
+    console.log(`ok   ${name}`);
+  } catch (err) {
+    failed++;
+    console.log(`FAIL ${name}\n${String(err?.stack ?? err)}`);
+  }
+}
+rmSync(cliDir, { recursive: true, force: true });
 // The feedback command, run from the installed copy: it must print a pre-filled link and send nothing.
 try {
   const bin = join(process.cwd(), "node_modules", "sovereign-ooxml-text-extract", "dist", "feedbackBin.js");

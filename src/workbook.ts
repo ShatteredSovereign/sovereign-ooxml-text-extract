@@ -1,0 +1,142 @@
+/**
+ * Workbook sheet order. A spreadsheet's sheets are shown in the order of the `<sheet>` entries in
+ * `xl/workbook.xml`, which need not match the numbers in their part names (`sheet1.xml` can be the
+ * third tab). Each entry names its part through a relationship id, resolved in `xl/_rels/workbook.xml.rels`.
+ *
+ * Internal module: not exported from the package entry point.
+ *
+ * @packageDocumentation
+ */
+
+import { decodeXml } from "./encoding.js";
+import { attribute, decodeEntities, stripComments } from "./xml.js";
+import { readEntry } from "./zip.js";
+import type { ZipEntryMeta } from "./zip.js";
+
+const WORKBOOK = "xl/workbook.xml";
+const WORKBOOK_RELS = "xl/_rels/workbook.xml.rels";
+// The workbook and its relationships are metadata, not text, so they get their own small budget instead
+// of drawing on maxXmlBytes: a large workbook part can never starve the sheets of budget.
+const MAX_METADATA_BYTES = 4 * 1024 * 1024;
+const RELATIONSHIPS_NS = [
+  "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
+  "http://purl.oclc.org/ooxml/officeDocument/relationships",
+];
+const DECLARATION = /\sxmlns:([^\s=/<>"']+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+// One element start tag. Names and attribute runs exclude "<", so a failed match stops at the next tag
+// and the scan stays linear on a part made of unterminated tags.
+const START_TAG = /<([^\s/<>]+)([^<>]*)>/g;
+
+/** Read and decode a metadata part, or `null` when it is missing, unreadable or too large. */
+function readMetadata(zip: Buffer, entries: readonly ZipEntryMeta[], name: string): string | null {
+  // As elsewhere, the first copy of a part is the one read.
+  const entry = entries.find((candidate) => candidate.name === name);
+  if (entry === undefined) return null;
+  const result = readEntry(zip, entry, MAX_METADATA_BYTES);
+  if ("skipped" in result) return null;
+  const decoded = decodeXml(result.data);
+  return decoded === null ? null : stripComments(decoded);
+}
+
+/** The prefixes (without colon) bound to the relationships namespace anywhere in `xml`. */
+function relationshipPrefixes(xml: string): Set<string> {
+  const prefixes = new Set<string>();
+  for (const match of xml.matchAll(DECLARATION)) {
+    if (RELATIONSHIPS_NS.includes(match[2] ?? (match[3] as string))) prefixes.add(match[1] as string);
+  }
+  return prefixes;
+}
+
+/** The relationship id of a `<sheet>` element: the `id` attribute in the relationships namespace. */
+function sheetRelationshipId(attrs: string, prefixes: ReadonlySet<string>): string | undefined {
+  for (const prefix of prefixes) {
+    const id = attribute(attrs, prefix + ":id");
+    if (id !== undefined) return decodeEntities(id);
+  }
+  const conventional = attribute(attrs, "r:id");
+  return conventional === undefined ? undefined : decodeEntities(conventional);
+}
+
+/** Local name of a possibly prefixed tag name. */
+function localName(tag: string): string {
+  return tag.slice(tag.indexOf(":") + 1);
+}
+
+/** Relationship ids of the workbook's `<sheet>` entries, in workbook order. */
+function sheetIds(workbook: string): string[] {
+  const prefixes = relationshipPrefixes(workbook);
+  const ids: string[] = [];
+  for (const match of workbook.matchAll(START_TAG)) {
+    if (localName(match[1] as string) !== "sheet") continue;
+    const id = sheetRelationshipId(match[2] as string, prefixes);
+    if (id !== undefined) ids.push(id);
+  }
+  return ids;
+}
+
+/**
+ * Resolve a relationship `Target` of the workbook part to an archive entry name, or `null` when it
+ * leaves the package or is not a plain path. A target starting with `/` is from the package root;
+ * otherwise it is relative to `xl/`. Some writers also put the `xl/` prefix on a relative target.
+ */
+export function resolveWorkbookTarget(target: string): string | null {
+  let decoded = target;
+  try {
+    decoded = decodeURIComponent(target);
+  } catch {
+    // Not valid percent-encoding: use the target as written.
+  }
+  const path = decoded.replaceAll("\\", "/");
+  const segments = path.startsWith("/") ? [] : path.startsWith("xl/") ? [] : ["xl"];
+  for (const segment of path.split("/")) {
+    if (segment === "" || segment === ".") continue;
+    if (segment === "..") {
+      if (segments.length === 0) return null;
+      segments.pop();
+    } else segments.push(segment);
+  }
+  return segments.length === 0 ? null : segments.join("/");
+}
+
+/** Map each relationship id to its internal target. The first relationship with an id wins. */
+function relationshipTargets(rels: string): Map<string, string> {
+  const targets = new Map<string, string>();
+  for (const match of rels.matchAll(START_TAG)) {
+    if (localName(match[1] as string) !== "Relationship") continue;
+    const attrs = match[2] as string;
+    const written = attribute(attrs, "Id");
+    const id = written === undefined ? undefined : decodeEntities(written);
+    const target = attribute(attrs, "Target");
+    if (id === undefined || target === undefined || targets.has(id)) continue;
+    // An external relationship points outside the package (a URL or another file); it names no part.
+    if ((attribute(attrs, "TargetMode") ?? "").trim().toLowerCase() === "external") continue;
+    const resolved = resolveWorkbookTarget(decodeEntities(target));
+    if (resolved !== null) targets.set(id, resolved);
+  }
+  return targets;
+}
+
+/**
+ * Worksheet part names in the order the workbook lists them. Parts that the workbook does not list
+ * are not included; the caller keeps them in their usual order after these. Returns an empty list
+ * when the workbook or its relationships are missing or unusable, so the caller falls back to
+ * ordering by part name.
+ *
+ * @param zip - The whole archive.
+ * @param entries - The archive's entries, as listed by the ZIP reader.
+ */
+export function workbookSheetOrder(zip: Buffer, entries: readonly ZipEntryMeta[]): string[] {
+  const workbook = readMetadata(zip, entries, WORKBOOK);
+  const rels = readMetadata(zip, entries, WORKBOOK_RELS);
+  if (workbook === null || rels === null) return [];
+  const targets = relationshipTargets(rels);
+  const order: string[] = [];
+  const seen = new Set<string>();
+  for (const id of sheetIds(workbook)) {
+    const target = targets.get(id);
+    if (target === undefined || seen.has(target)) continue;
+    seen.add(target);
+    order.push(target);
+  }
+  return order;
+}
