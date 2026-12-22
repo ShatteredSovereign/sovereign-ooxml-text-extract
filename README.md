@@ -1,15 +1,20 @@
 # sovereign-ooxml-text-extract
 
+[![npm](https://img.shields.io/npm/v/sovereign-ooxml-text-extract)](https://www.npmjs.com/package/sovereign-ooxml-text-extract)
+[![CI](https://github.com/ShatteredSovereign/sovereign-ooxml-text-extract/actions/workflows/ci.yml/badge.svg)](https://github.com/ShatteredSovereign/sovereign-ooxml-text-extract/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![node](https://img.shields.io/node/v/sovereign-ooxml-text-extract)](https://nodejs.org)
+
+![Terminal demo: text extracted from synthetic docx, xlsx and pptx files, then a zip bomb, zip-slip names, XXE, entity expansion and corrupted archives handled with default limits](https://raw.githubusercontent.com/ShatteredSovereign/sovereign-ooxml-text-extract/main/docs/demo.gif)
+
 Extract plain text from `.docx`, `.xlsx` and `.pptx` files in Node.js, with no runtime dependencies. It uses Node's built-in `zlib`, reads only the XML parts that hold text, and enforces limits on entry count and uncompressed size, counted while inflating, so a hostile archive cannot expand past a budget you control. [Limits and safety](#limits-and-safety) says what that does and does not cover.
 
 It is meant for ingestion tasks such as search indexing, document classification and feeding text to a language model. It is not a document converter: layout, styles, images, comments and formulas are not preserved.
 
 ## Install
 
-Not published to npm yet. Until it is, install from Git (npm builds it on install) or copy the `src/` folder into your project:
-
 ```sh
-npm install github:ShatteredSovereign/sovereign-ooxml-text-extract
+npm install sovereign-ooxml-text-extract
 ```
 
 Requires Node 22.12 or newer (Node 18 and 20 are past upstream end-of-life). Working on the repository itself needs 22.22.2 or newer (or 24.15+ on Node 24); see [CONTRIBUTING.md](CONTRIBUTING.md). ESM only.
@@ -46,6 +51,24 @@ You choose the format with the second argument; the file extension is not inspec
 | `pptx` | One line per paragraph, slides in numeric order, each slide followed by its speaker notes. |
 
 XML entities (`&amp;`, `&lt;`, numeric references and so on) are decoded once. Runs of more than one blank line are collapsed.
+
+## Benchmarks and hostile-input results
+
+Every figure below comes from one run of [`scripts/benchmark.mjs`](scripts/benchmark.mjs), which builds its documents in code from a fixed seed. Nothing is hand-edited. Run it yourself with `npm run build && npm run benchmark`. Machine: Intel(R) Xeon(R) Processor, 8 cores, Node v24.24.0. Your numbers will differ; the ratios between sizes and the pass or fail results should not.
+
+Throughput on the large tier (single thread, default limits, about 8 to 9 MiB of inflated XML per file):
+
+| Format | Archive | XML inflated | p50 | p95 | XML MiB/s | Peak RSS, one extraction |
+| --- | --- | --- | --- | --- | --- | --- |
+| docx | 1.0 MiB | 8.2 MiB | 133 ms | 157 ms | 60 | 85 MiB |
+| xlsx | 1.9 MiB | 9.1 MiB | 245 ms | 279 ms | 37 | 126 MiB |
+| pptx | 5.2 MiB | 8.0 MiB | 180 ms | 207 ms | 44 | 95 MiB |
+
+A docx with 22 KiB of XML (4.9 KiB zipped) takes 0.43 ms at p50. Text from the synthetic corpus matched the expected lines exactly, in order, for all nine fixtures (up to 43,784 lines), tracked deletions never leaked, and headers, footers, footnotes and comments stayed unread as documented.
+
+Hostile input: 22 of 22 cases pass. That covers a 256 MiB zip bomb in 255 KiB, a bomb whose header lies about its size, zip-slip entry names, XXE with a file and a network entity (the local listener received 0 requests), nested entity expansion, corrupted ZIP structure, 20,000 slides, a 1,000,000-cell shared-string amplification and 300,000-deep nesting. A further 30,000 seeded mutations of valid files threw 0 exceptions.
+
+The suite also found a real bug in 0.1.5: a Word part made of 400,000 start tags that never reach a `>` took 12,437 ms to read. It now takes 20 ms. See the [changelog](CHANGELOG.md) and the before and after table in the [full report](https://github.com/ShatteredSovereign/sovereign-ooxml-text-extract/blob/main/docs/benchmarks/2026-12-21-ooxml-benchmark/report.md).
 
 ## Limits and safety
 
@@ -103,7 +126,9 @@ Useful options: `--bug` or `--feature`, `--title`, `--message`, `--error-file <p
 
 ```sh
 npm install
-npm run verify   # typecheck, lint, tests with 100% coverage, build
+npm run verify     # typecheck, lint, tests with 100% coverage, build
+npm run benchmark  # throughput, memory and hostile-input report (needs a build)
+npm run demo       # the terminal demo above, measured live
 ```
 
 CI runs the same steps on Ubuntu, macOS and Windows with Node 22 and 24. See [CONTRIBUTING.md](CONTRIBUTING.md).

@@ -76,6 +76,12 @@ describe("outerBlocks", () => {
     expect(outerBlocks("<a><b></b>", "b")).toEqual(["<b></b>"]);
     expect(outerBlocks("</b><b/>", "b")).toEqual(["<b/>"]);
   });
+
+  it("stops at the first cut-off start tag and keeps what was found before it", async () => {
+    const { outerBlocks } = await import("../src/wordml.js");
+    expect(outerBlocks('<w:p>a</w:p><w:p a="<w:p a="<w:p a="', "w:p")).toEqual(["<w:p>a</w:p>"]);
+    expect(outerBlocks("<w:p><w:p x", "w:p")).toEqual([]);
+  });
 });
 
 describe("markup compatibility alternatives in slides and sheets", () => {

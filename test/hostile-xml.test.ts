@@ -53,6 +53,16 @@ describe("hostile XML", () => {
     expect(text).toBe("");
   });
 
+  it("handles many paragraph start tags that never reach a > in linear time (docx)", () => {
+    // Each start tag looked for a > that did not exist, scanning to the end of the part every time:
+    // about 12 seconds for this input before the fix, and over a minute at 800,000 tags.
+    const body = '<w:document><w:body><w:p><w:r><w:t>kept</w:t></w:r></w:p>' + '<w:p a="'.repeat(2 * N);
+    const zip = buildZip([{ name: "word/document.xml", content: body, method: 8 }]);
+    let text = "unset";
+    expect(timed(() => (text = extractOoxmlText(zip, "docx")))).toBeLessThan(2000);
+    expect(text).toBe("kept");
+  });
+
   it("handles many unclosed rows, cells and shared strings in linear time (xlsx)", () => {
     const zip = buildZip([
       { name: "xl/sharedStrings.xml", content: "<sst>" + "<si><t>x</t>".repeat(N), method: 8 },
