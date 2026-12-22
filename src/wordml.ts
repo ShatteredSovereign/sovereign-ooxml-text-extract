@@ -22,6 +22,9 @@ interface TagAt {
   kind: "open" | "close" | "self";
 }
 
+/** A start tag of the wanted name that has no closing angle bracket anywhere after it. */
+const CUT_OFF = Symbol("cut-off");
+
 /** True when char may follow a tag name. */
 function endsName(char: string | undefined): boolean {
   return char === ">" || char === "/" || char === " " || char === "\t" || char === "\n" || char === "\r";
@@ -29,13 +32,14 @@ function endsName(char: string | undefined): boolean {
 
 /**
  * The tag named tag that starts at at, or null when at starts something else
- * (text, another tag, or a longer name such as w:pPr for w:p).
+ * (text, another tag, or a longer name such as w:pPr for w:p), or CUT_OFF when it is a start tag
+ * of that name with no ">" left in the rest of the XML, so no later tag can end either.
  */
-function tagAt(xml: string, at: number, tag: string): TagAt | null {
+function tagAt(xml: string, at: number, tag: string): TagAt | typeof CUT_OFF | null {
   if (xml.startsWith("</" + tag + ">", at)) return { start: at, end: at + tag.length + 3, kind: "close" };
   if (!xml.startsWith("<" + tag, at) || !endsName(xml[at + tag.length + 1])) return null;
   const close = xml.indexOf(">", at + tag.length + 1);
-  if (close === -1) return null;
+  if (close === -1) return CUT_OFF;
   return { start: at, end: close + 1, kind: xml[close - 1] === "/" ? "self" : "open" };
 }
 
@@ -52,6 +56,9 @@ export function outerBlocks(xml: string, tag: string): string[] {
   let at = xml.indexOf("<");
   while (at !== -1) {
     const t = tagAt(xml, at, tag);
+    // Looking for ">" past this point finds nothing for any later tag either. Searching again from
+    // every later "<" would make a part of repeated unterminated start tags quadratic.
+    if (t === CUT_OFF) break;
     if (t !== null) {
       if (t.kind === "self" && depth === 0) found.push(xml.slice(t.start, t.end));
       if (t.kind === "open") {

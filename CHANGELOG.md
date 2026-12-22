@@ -2,12 +2,16 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-Nothing has been released yet: `package.json` says 0.1.0, but the package is not published and no version is tagged, so everything below is under Unreleased.
-
 ## [Unreleased]
+
+### Fixed
+
+- A Word part made of many start tags that never reach a closing `>` (for example 400,000 repeats of `<w:p a="`, 3.2 MB) took about 12 seconds to read, and over a minute at twice that size, because each tag searched to the end of the part for a `>` that was not there. It now stops at the first such tag and finishes in about 20 ms. The inputs sit well inside the default 16 MiB budget, so `maxXmlBytes` did not bound the cost. Found by the new scaling probe in `scripts/benchmark.mjs`; the regression tests are in `test/hostile-xml.test.ts` and `test/docx-nested-paragraphs.test.ts`. Output is unchanged for every input that finished before.
 
 ### Added
 
+- `npm run benchmark`: a reproducible suite that builds synthetic .docx, .xlsx and .pptx files and hostile archives in code, then measures throughput, memory and safety handling. The report from one run is in `docs/benchmarks/2026-12-21-ooxml-benchmark/report.md`.
+- `npm run demo`: the terminal demo shown in the README, measured live.
 - `npx sovereign-ooxml-text-extract feedback`: drafts a bug report or feature request, with versions attached and home paths, keys, tokens, e-mail addresses and environment values removed, and opens a pre-filled GitHub issue for the user to review and submit. It sends nothing itself. The same is available in code as `buildFeedbackReport()`, `feedbackUrl()` and `redactText()`. The issue forms gained a link to it and an optional version field on feature requests. The package now has a `bin` entry that does only this.
 
 ## [0.1.5] - 2026-12-12
