@@ -1,6 +1,6 @@
 # Roadmap
 
-A map of what is in the tree, what is deliberately unfinished, and what is worth doing next. The package is at version `0.1.0`, unpublished and untagged.
+A map of what is in the tree, what is deliberately unfinished, and what is worth doing next. The package is published on npm; the latest release is `0.1.6` ([v0.1.6](https://github.com/ShatteredSovereign/sovereign-ooxml-text-extract/releases/tag/v0.1.6)).
 
 ## Architecture
 
@@ -41,7 +41,7 @@ These are documented in the README or were found during review.
 - **An unterminated `<!--` removes the rest of that part.** Comment stripping is linear and does not try to recover.
 - **A comment that splits an element name** (for example `<w:t<!-- -->ext>`) is simply removed, which can glue the name back together. Office does not write this.
 - **`NaN` for `maxOutputChars` still means "no limit",** because the check is `typeof === "number"` followed by a comparison. Callers should pass a finite integer.
-- **Sheets and slides are ordered by file name** (`sheetN.xml`, `slideN.xml`), not by `workbook.xml` / `presentation.xml`. Hidden sheets are read.
+- **Slides are ordered by file name** (`slideN.xml`), not by `presentation.xml`. Sheets follow `workbook.xml` (unreleased). Hidden sheets are read.
 - **Duplicate part names.** Only the first copy is read; later copies are reported as `duplicate` (done).
 - **Formulas, dates and booleans.** Cached formula results are read; formulas are not evaluated. Dates appear as the stored serial, booleans as `1` or `0`.
 - **Encoding.** UTF-8 and UTF-16 are decoded; UTF-32 parts are skipped as `unsupported-encoding`.
@@ -53,7 +53,7 @@ These are documented in the README or were found during review.
 Effort is a rough S / M / L for one focused branch and pull request.
 
 1. **Distinguish "not a ZIP", "empty document" and "wrong format" on `Extraction`** (S). Done: `emptyReason` reports `not-a-zip`, `encrypted` and `no-text-parts`.
-2. **Read `workbook.xml` / `presentation.xml` for order, and accept `.docm` / `.xlsm` / `.pptm` as aliases** (M). Macro-enabled containers use the same parts.
+2. **Read `workbook.xml` / `presentation.xml` for order, and accept `.docm` / `.xlsm` / `.pptm` as aliases** (M). Macro-enabled containers use the same parts. Workbook sheet order: done (unreleased). Slide order from `presentation.xml` is still open. The `extract` command accepts the macro-enabled extensions; the library takes the format as an argument, so aliases do not apply there.
 3. **Optional headers, footers, footnotes, endnotes, comments and alt text, off by default** (M). Useful for LLM ingestion; must stay opt-in so existing output does not change.
 4. **Optional date and boolean formatting** (M). A flag to emit ISO dates and `TRUE`/`FALSE`.
 5. **Avoid copying the input `Buffer`** (S). Done.

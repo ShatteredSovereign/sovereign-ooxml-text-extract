@@ -1,0 +1,178 @@
+/**
+ * The "extract" command: read one Office file with a size bound, extract its text, and print it.
+ *
+ * @packageDocumentation
+ */
+
+import { closeSync, fstatSync, openSync, readSync } from "node:fs";
+import { homedir } from "node:os";
+import { extractOoxml } from "./extract.js";
+import { extractUsage, MAX_INPUT_BYTES, parseExtractArgs } from "./cliArgs.js";
+import type { Extraction } from "./types.js";
+
+/** Exit code when the command finished. */
+export const EXTRACT_OK = 0;
+/** Exit code when the file could not be read, or holds no readable document. */
+export const EXTRACT_FAILED = 1;
+/** Exit code for wrong usage. */
+export const EXTRACT_USAGE_ERROR = 2;
+
+/** Where the command writes. */
+export interface ExtractIo {
+  /** Write to standard output. */
+  readonly out: (text: string) => void;
+  /** Write to standard error. */
+  readonly err: (text: string) => void;
+}
+
+/** Why a file could not be read. */
+export type ReadProblem = "missing" | "not-a-file" | "too-large" | "denied" | "unreadable";
+
+const PROBLEMS: Readonly<Record<ReadProblem, string>> = {
+  missing: "no such file",
+  "not-a-file": "not a regular file",
+  "too-large": "larger than " + String(MAX_INPUT_BYTES / (1024 * 1024)) + " MiB",
+  denied: "permission denied",
+  unreadable: "could not be read",
+};
+
+/** The file-system calls {@link readBounded} makes; tests replace one to simulate a failure. */
+export interface FileOps {
+  /** Open a file for reading. */
+  readonly open: (path: string) => number;
+  /** Describe an open file. */
+  readonly stat: (fd: number) => { isFile: () => boolean; size: number };
+  /** Read from an open file into a buffer. */
+  readonly read: (fd: number, buffer: Buffer, offset: number, length: number) => number;
+  /** Close an open file. */
+  readonly close: (fd: number) => void;
+}
+
+const NODE_FILES: FileOps = {
+  open: (path) => openSync(path, "r"),
+  stat: (fd) => fstatSync(fd),
+  read: (fd, buffer, offset, length) => readSync(fd, buffer, offset, length, null),
+  close: (fd) => {
+    closeSync(fd);
+  },
+};
+
+/** A file's bytes, or why they could not be read. */
+export type FileRead = { readonly bytes: Buffer } | { readonly problem: ReadProblem };
+
+/**
+ * Classify a file-system error by its code, without repeating the system's message.
+ *
+ * @param error - What the file system threw.
+ */
+export function problemOf(error: unknown): ReadProblem {
+  const code = error instanceof Error ? (error as NodeJS.ErrnoException).code : undefined;
+  if (code === "ENOENT" || code === "ENOTDIR") return "missing";
+  if (code === "EACCES" || code === "EPERM") return "denied";
+  if (code === "EISDIR") return "not-a-file";
+  return "unreadable";
+}
+
+/**
+ * Read a regular file of at most limit bytes. The size is checked on the open file before any
+ * bytes are read, and reading stops one byte past the limit, so a file that grows meanwhile is
+ * still refused rather than loaded whole.
+ *
+ * @param path - The file to read.
+ * @param limit - The most bytes to accept.
+ * @param ops - The file-system calls to use.
+ */
+export function readBounded(path: string, limit = MAX_INPUT_BYTES, ops: FileOps = NODE_FILES): FileRead {
+  let fd: number;
+  try {
+    fd = ops.open(path);
+  } catch (error) {
+    return { problem: problemOf(error) };
+  }
+  try {
+    const stat = ops.stat(fd);
+    if (!stat.isFile()) return { problem: "not-a-file" };
+    if (stat.size > limit) return { problem: "too-large" };
+    const buffer = Buffer.alloc(limit + 1);
+    let length = 0;
+    while (length < buffer.length) {
+      const n = ops.read(fd, buffer, length, buffer.length - length);
+      if (n === 0) break;
+      length += n;
+    }
+    return length > limit ? { problem: "too-large" } : { bytes: buffer.subarray(0, length) };
+  } catch (error) {
+    return { problem: problemOf(error) };
+  } finally {
+    ops.close(fd);
+  }
+}
+
+/** Characters that can rewrite or break a terminal line: controls, DEL, C1 and bidirectional marks. */
+// eslint-disable-next-line no-control-regex -- matching control characters is the point
+const UNSAFE = /[\u0000-\u001f\u007f-\u009f\u200e\u200f\u2028-\u202e\u2066-\u2069]/g;
+
+/**
+ * text safe to put in a one-line message: the home directory becomes ~, control and
+ * bidirectional characters are escaped, and long text is cut.
+ *
+ * @param text - Text that may come from a file name or argument.
+ * @param home - The home directory to hide.
+ */
+export function sanitize(text: string, home = homedir()): string {
+  const hidden = home.length > 1 ? text.replaceAll(home, "~") : text;
+  const clean = hidden.replace(UNSAFE, (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
+  return clean.length > 200 ? clean.slice(0, 200) + "..." : clean;
+}
+
+/** Describe an incomplete result on standard error, so a partial extraction is never silent. */
+function warnIncomplete(result: Extraction, io: ExtractIo): void {
+  if (result.entryLimitReached) io.err("warning: stopped at the limit on the number of parts read\n");
+  for (const skipped of result.skippedEntries) {
+    io.err("warning: skipped " + sanitize(skipped.name) + ": " + skipped.reason + "\n");
+  }
+}
+
+/** Why an empty result means the file held no readable document, or undefined when it is simply empty. */
+function failureOf(result: Extraction): string | undefined {
+  if (result.emptyReason === "not-a-zip") return "not a .docx, .xlsx or .pptx file (not a ZIP archive)";
+  if (result.emptyReason === "encrypted") return "encrypted or a legacy Office file";
+  if (result.emptyReason === "no-text-parts") return "no readable text parts for this format";
+  return undefined;
+}
+
+/**
+ * Run the extract command.
+ *
+ * @param argv - Arguments after the word "extract".
+ * @param io - Output.
+ * @param version - Package version, for --version.
+ * @param command - How the tool is run, for the help text.
+ */
+export function runExtract(argv: readonly string[], io: ExtractIo, version: string, command: string): number {
+  const request = parseExtractArgs(argv);
+  if (request.kind === "help") {
+    io.out(extractUsage(command));
+    return EXTRACT_OK;
+  }
+  if (request.kind === "version") {
+    io.out(version + "\n");
+    return EXTRACT_OK;
+  }
+  if (request.kind === "error") {
+    io.err(sanitize(request.message) + "\n\n" + extractUsage(command));
+    return EXTRACT_USAGE_ERROR;
+  }
+  const read = readBounded(request.file);
+  if ("problem" in read) {
+    io.err("extract: " + sanitize(request.file) + ": " + PROBLEMS[read.problem] + "\n");
+    return EXTRACT_FAILED;
+  }
+  const result = extractOoxml(read.bytes, request.format);
+  io.out(request.json ? JSON.stringify(result) + "\n" : result.text === "" ? "" : result.text + "\n");
+  warnIncomplete(result, io);
+  const failure = failureOf(result);
+  if (failure === undefined) return EXTRACT_OK;
+  io.err("extract: " + sanitize(request.file) + ": " + failure + "\n");
+  return EXTRACT_FAILED;
+}

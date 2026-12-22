@@ -20,6 +20,7 @@ import { containerProblem, toBuffer } from "./input.js";
 import { withUsualPrefix } from "./namespaces.js";
 import { dropAlternateFallbacks } from "./wordml.js";
 import { stripComments } from "./xml.js";
+import { workbookSheetOrder } from "./workbook.js";
 import { listEntries, readEntry } from "./zip.js";
 import type { ZipEntryMeta } from "./zip.js";
 
@@ -53,7 +54,25 @@ function selectParts(zip: Buffer, format: OoxmlFormat): Part[] {
     const kind = classifyPart(format, entry.name);
     if (kind) parts.push({ entry, kind });
   }
-  return parts.sort((a, b) => compareParts(a.kind.order, b.kind.order));
+  parts.sort((a, b) => compareParts(a.kind.order, b.kind.order));
+  return format === "xlsx" ? inWorkbookOrder(zip, parts) : parts;
+}
+
+/**
+ * `parts` (already in part-name order) rearranged so worksheets come in the order `xl/workbook.xml` lists
+ * them. Worksheets the workbook does not list follow, in part-name order, so no sheet's text is lost.
+ */
+function inWorkbookOrder(zip: Buffer, parts: Part[]): Part[] {
+  const order = workbookSheetOrder(zip, listEntries(zip));
+  if (order.length === 0) return parts;
+  const rank = new Map(order.map((name, index) => [name, index]));
+  const strings = parts.filter((part) => part.kind.kind === "shared-strings");
+  const sheets = parts.filter((part) => part.kind.kind === "text");
+  const listed = sheets.filter((part) => rank.has(part.entry.name));
+  const unlisted = sheets.filter((part) => !rank.has(part.entry.name));
+  // A stable sort keeps part-name order between copies of one part and between unlisted sheets.
+  listed.sort((a, b) => Number(rank.get(a.entry.name)) - Number(rank.get(b.entry.name)));
+  return [...strings, ...listed, ...unlisted];
 }
 
 /** What reading the selected parts produced. */
@@ -118,7 +137,7 @@ function readParts(zip: Buffer, parts: readonly Part[], format: OoxmlFormat, lim
  * - **docx**: one line per paragraph; tabs and line breaks are kept.
  * - **xlsx**: one line per row with cells separated by tabs; shared strings,
  *   inline strings and raw cell values are read, formulas are not evaluated.
- *   Worksheets are read in numeric order.
+ *   Worksheets are read in the order the workbook lists them, or in numeric part-name order when the workbook does not say.
  * - **pptx**: one line per paragraph, slides in numeric order, each slide
  *   followed by its speaker notes.
  *

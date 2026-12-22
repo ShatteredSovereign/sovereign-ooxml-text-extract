@@ -4,6 +4,14 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Added
+
+- `npx sovereign-ooxml-text-extract extract <file> [--json] [--format docx|xlsx|pptx]`: prints the plain text of a `.docx`, `.xlsx` or `.pptx` file (`.docm`, `.xlsm` and `.pptm` too), or the full result as JSON. The file is refused before reading when it is over 256 MiB, and error messages escape control characters. Exit codes: 0 done, 1 unreadable or not a document, 2 wrong usage. `--help` and `--version` work on the command and on `extract`. `feedback` works as before. The fresh-install smoke test now runs `extract` on the real fixtures.
+
+### Changed
+
+- Spreadsheet worksheets are read in the order `xl/workbook.xml` lists them, resolved through `xl/_rels/workbook.xml.rels`, instead of by the number in the part name. Worksheets the workbook does not list follow in part-name order. When the workbook or its relationships are missing or unusable, the old part-name order is kept. External relationships and targets that leave the package are ignored. The workbook and relationships parts have their own 4 MiB budget and do not count against `maxXmlBytes`.
+
 ## [0.1.6] - 2026-12-21
 
 ### Fixed

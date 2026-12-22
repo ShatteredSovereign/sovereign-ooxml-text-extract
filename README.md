@@ -11,6 +11,15 @@ Extract plain text from `.docx`, `.xlsx` and `.pptx` files in Node.js, with no r
 
 It is meant for ingestion tasks such as search indexing, document classification and feeding text to a language model. It is not a document converter: layout, styles, images, comments and formulas are not preserved.
 
+## Quickstart: command line
+
+```sh
+npx sovereign-ooxml-text-extract extract report.docx
+npx sovereign-ooxml-text-extract extract book.xlsx --json
+```
+
+`extract` prints the plain text of a `.docx`, `.xlsx` or `.pptx` file (`.docm`, `.xlsm` and `.pptm` too). The format comes from the extension; `--format docx|xlsx|pptx` sets it for a file with another name. `--json` prints the full result (`text`, `truncated`, `entryLimitReached`, `skippedEntries`, `emptyReason`). The exit code is 0 when done, 1 when the file cannot be read or holds no readable document, and 2 for wrong usage. Files over 256 MiB are refused before they are read. Skipped parts and limits that cut the text short are reported on standard error. `npx sovereign-ooxml-text-extract feedback` still drafts a bug report or feature request, as before.
+
 ## Install
 
 ```sh
@@ -47,7 +56,7 @@ You choose the format with the second argument; the file extension is not inspec
 | Format | Output |
 | --- | --- |
 | `docx` | One line per paragraph (`word/document.xml`). Tabs and line breaks are kept. Text split across runs is rejoined, so `Rev` + `enue` reads `Revenue`. Text boxes anchored in a paragraph are read once, in place, each of their paragraphs on its own line. The pronunciation guide above ruby text (furigana) is left out, so only the base text is read. Tracked changes read as if all were accepted: deleted and moved-away text is dropped, inserted and moved-in text is kept. |
-| `xlsx` | One line per row, cells separated by tabs. Each cell keeps its column: empty cells, and the cells a merged range covers, show as empty fields, and rows missing between two written rows show as one blank line. Shared strings, inline strings, formula string results and raw numbers are read. Strings written as `_x000D_`-style escapes are decoded. Worksheets are every `.xml` file directly under `xl/worksheets/` (`sheet1.xml`, `Sheet1.xml`, `sheet.xml`), read in the order of the number that ends the name. |
+| `xlsx` | One line per row, cells separated by tabs. Each cell keeps its column: empty cells, and the cells a merged range covers, show as empty fields, and rows missing between two written rows show as one blank line. Shared strings, inline strings, formula string results and raw numbers are read. Strings written as `_x000D_`-style escapes are decoded. Worksheets are every `.xml` file directly under `xl/worksheets/` (`sheet1.xml`, `Sheet1.xml`, `sheet.xml`), read in the order `xl/workbook.xml` lists them (resolved through `xl/_rels/workbook.xml.rels`). Worksheets the workbook does not list follow in part-name order; when the workbook or its relationships are missing or unusable, all sheets are read in the order of the number that ends the name. |
 | `pptx` | One line per paragraph, slides in numeric order, each slide followed by its speaker notes. |
 
 XML entities (`&amp;`, `&lt;`, numeric references and so on) are decoded once. Runs of more than one blank line are collapsed.
@@ -101,7 +110,7 @@ Types `EmptyReason`, `OoxmlFormat`, `ExtractOptions`, `ExtractTextOptions`, `Ext
 ## Limitations
 
 - **Text only.** Headers, footers, footnotes, comments, text boxes outside body paragraphs, charts, SmartArt, shapes drawn on worksheets and embedded objects are not read. Table structure in `docx` is not preserved (each cell paragraph becomes a line).
-- **Spreadsheets.** Formulas are not evaluated. Only cached values stored in the file are read, so a file saved by a library that does not compute formulas has empty formula cells. Dates appear as the stored serial number and booleans as `1` or `0`. Column padding is capped at the size of the part (and at least one full row of 16,384 columns), so a hostile file cannot inflate the output; past the cap, cells are packed together. Hidden sheets are read. Sheets are read in the order of the number in their part name (`sheet2.xml` before `sheet10.xml`), not in the workbook's sheet order; macro sheets and chart sheets are not read.
+- **Spreadsheets.** Formulas are not evaluated. Only cached values stored in the file are read, so a file saved by a library that does not compute formulas has empty formula cells. Dates appear as the stored serial number and booleans as `1` or `0`. Column padding is capped at the size of the part (and at least one full row of 16,384 columns), so a hostile file cannot inflate the output; past the cap, cells are packed together. Hidden sheets are read. Sheets are read in the order `xl/workbook.xml` lists them. A worksheet that the workbook does not list is read after the listed ones, in part-name order. When `xl/workbook.xml` or `xl/_rels/workbook.xml.rels` is missing, unreadable or lists no sheet that can be resolved, sheets are read in the order of the number in their part name (`sheet2.xml` before `sheet10.xml`). Those two parts are read with their own 4 MiB budget, separate from `maxXmlBytes`. External relationships (`TargetMode="External"`) and targets that leave the package are ignored. Macro sheets and chart sheets are not read.
 - **XML handling.** Parts are processed with regular expressions that target the well-formed XML Office applications write. This is not a general XML parser: CDATA sections are not handled. A prefix other than the usual one (`x:` for spreadsheets, `ns0:` or another for Word and slides) is read when the part's root element declares it; a default namespace is read for spreadsheets only, and a prefix declared lower down is not found. XML comments are removed before reading (an unterminated one removes the rest of the part). A tracked deletion whose end tag is missing, or one nested inside another `w:del`, cannot be located, so its text is read.
 - **Encoding.** XML parts are decoded as UTF-8 or UTF-16 (either byte order, with or without a byte-order mark). A UTF-32 part is skipped with reason `unsupported-encoding`.
 - **ZIP support.** Stored and deflate entries only. ZIP64, multi-disk archives and encrypted entries are not supported. Encrypted (password-protected) Office files use a different container (OLE) and return empty text with emptyReason "encrypted".
@@ -136,6 +145,23 @@ CI runs the same steps on Ubuntu, macOS and Windows with Node 22 and 24. See [CO
 ### Fresh-install smoke test
 
 `npm run smoke` installs the package the way a new user would (an `npm pack` of this checkout, into an empty project with an empty npm cache), runs `scripts/smoke/scenario.mjs` against the installed copy (the real files in `test/fixtures/`, plus a zip bomb, unclosed tags, thousands of parts, random bytes and truncated files) and type-checks `scripts/smoke/consumer.ts` against its published types. `SMOKE_SOURCE=github npm run smoke` installs from GitHub instead (`SMOKE_REF=<branch>` to pick a branch), which is exactly what the Install section above does. It needs network access to the npm registry.
+
+## Comparison
+
+Checked on 2026-12-21 against each project's README and package metadata. Versions: officeParser 8.9.1 (npm), mammoth 1.13.1 (npm), MarkItDown 0.1.10 (PyPI). These projects do more than this one; the table is about the narrow job of getting plain text out of Office files in Node.js.
+
+| | sovereign-ooxml-text-extract | [officeParser](https://github.com/harshankur/officeParser) | [mammoth.js](https://github.com/mwilliamson/mammoth.js) | [MarkItDown](https://github.com/microsoft/markitdown) |
+| --- | --- | --- | --- | --- |
+| Runtime | Node.js 22.12+ | Node.js and browser | Node.js and browser | Python 3.10 to 3.14 |
+| Runtime dependencies | 0 | 5 (`fflate`, `file-type`, `pdfjs-dist`, `tesseract.js`, `@xmldom/xmldom`) | 8 (`jszip`, `@xmldom/xmldom`, `underscore` and others) | Several Python packages (`beautifulsoup4`, `markdownify`, `magika`, `defusedxml` and others); Office formats need extras such as `mammoth`, `python-pptx`, `pandas` and `openpyxl` |
+| Formats | `.docx`, `.xlsx`, `.pptx` | docx, pptx, xlsx, OpenDocument, PDF, RTF, CSV, Markdown, HTML | `.docx` | Many, including PDF, Office, images, audio and HTML |
+| Output | Plain text | AST, Markdown, HTML, CSV, text, RAG chunks and more | HTML, or raw text with `extractRawText` | Markdown |
+| Command line | `extract <file> [--json]` | Yes, many output formats | Yes, HTML to stdout | Yes, `markitdown file > out.md` |
+| Limits on hostile archives | Entry count and inflated size, counted while inflating (16 MiB default) | `decompressionLimits` (512 MB uncompressed, 10,000 ZIP entries, and limits on cells, XML elements and repeated content) | Not documented in its README | README says it enforces some resource limits and callers should add process or sandbox limits |
+| Hostile-input proof published | Benchmark and hostile-input suite in this repository: 22 of 22 cases, 30,000 mutations, 0 exceptions | Write-up on decompression bombs and SSRF | Not published in its README | Not published in its README |
+| Coverage gate | 100% lines, branches, functions, statements, enforced in CI | Not stated in its README | Not stated in its README | Not stated in its README |
+
+Use officeParser when you need other formats, structure or conversion; mammoth when you need Word formatting as HTML; MarkItDown when you work in Python or need Markdown from many file types.
 
 ## Prior art and credits
 
