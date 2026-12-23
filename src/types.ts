@@ -4,6 +4,8 @@
  * @packageDocumentation
  */
 
+import type { ReviewLimits, ReviewReport } from "./reviewTypes.js";
+
 /** The Office Open XML formats this package can read. */
 export type OoxmlFormat = "docx" | "xlsx" | "pptx";
 
@@ -27,6 +29,10 @@ export interface ExtractOptions {
    * Parts over the ratio are skipped with reason `compression-ratio`.
    */
   maxCompressionRatio?: number;
+  /** Add the deterministic fidelity report as `review`. Default: false. */
+  review?: boolean;
+  /** Review-scan limits. Only used when `review` is true. */
+  reviewLimits?: ReviewLimits;
 }
 
 /** Options for the text-only entry point, which has no result object to carry diagnostics. */
@@ -95,4 +101,6 @@ export interface Extraction {
    * the document was read and simply contains no text.
    */
   emptyReason?: EmptyReason;
+  /** Deterministic fidelity report. Present only when `review: true` was passed. */
+  review?: ReviewReport;
 }

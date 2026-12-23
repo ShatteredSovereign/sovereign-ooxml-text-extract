@@ -38,9 +38,9 @@ function run(argv: string[]): { code: number; out: string; err: string } {
 
 describe("parseExtractArgs", () => {
   it("takes a file, with the format from its extension", () => {
-    expect(parseExtractArgs(["a.docx"])).toEqual({ kind: "extract", file: "a.docx", json: false, format: "docx" });
-    expect(parseExtractArgs(["--json", "b.XLSM"])).toEqual({ kind: "extract", file: "b.XLSM", json: true, format: "xlsx" });
-    expect(parseExtractArgs(["c.pptm", "--json"])).toEqual({ kind: "extract", file: "c.pptm", json: true, format: "pptx" });
+    expect(parseExtractArgs(["a.docx"])).toEqual({ kind: "extract", file: "a.docx", json: false, format: "docx", review: false });
+    expect(parseExtractArgs(["--json", "b.XLSM"])).toEqual({ kind: "extract", file: "b.XLSM", json: true, format: "xlsx", review: false });
+    expect(parseExtractArgs(["c.pptm", "--json"])).toEqual({ kind: "extract", file: "c.pptm", json: true, format: "pptx", review: false });
     expect(parseExtractArgs(["C:\\docs\\d.xlsx"])).toMatchObject({ format: "xlsx" });
   });
 
@@ -65,6 +65,40 @@ describe("parseExtractArgs", () => {
     expect(parseExtractArgs(["a.docx", "--format", "pdf"])).toMatchObject({ kind: "error", message: "--format must be docx, xlsx or pptx." });
     expect(parseExtractArgs(["a.docx", "--bogus"])).toMatchObject({ kind: "error" });
     expect(parseExtractArgs(["a.docx", "--format"])).toMatchObject({ kind: "error" });
+    expect(parseExtractArgs(["a.docx", "--fail-on-review=bogus"])).toMatchObject({ kind: "error" });
+  });
+
+  it("parses --review and --fail-on-review options", () => {
+    expect(parseExtractArgs(["a.docx", "--review"])).toEqual({
+      kind: "extract",
+      file: "a.docx",
+      json: false,
+      format: "docx",
+      review: true,
+    });
+    expect(parseExtractArgs(["a.docx", "--fail-on-review"])).toEqual({
+      kind: "extract",
+      file: "a.docx",
+      json: false,
+      format: "docx",
+      review: true,
+      failOnReview: "review_required",
+    });
+    expect(parseExtractArgs(["--fail-on-review=review_recommended", "a.docx"])).toEqual({
+      kind: "extract",
+      file: "a.docx",
+      json: false,
+      format: "docx",
+      review: true,
+      failOnReview: "review_recommended",
+    });
+    expect(parseExtractArgs(["--format", "docx", "--", "--fail-on-review"])).toEqual({
+      kind: "extract",
+      file: "--fail-on-review",
+      json: false,
+      format: "docx",
+      review: false,
+    });
   });
 });
 
@@ -246,6 +280,54 @@ describe("runExtract", () => {
     expect(bad.code).toBe(2);
     expect(bad.err).toContain("Usage: tool extract");
     expect(bad.err).not.toContain("\u001b");
+  });
+
+  it("supports --review with text and --json without altering default output", () => {
+    const cleanPath = file("clean-rev.docx", docx("Hello"));
+    const cleanRes = run([cleanPath, "--review"]);
+    expect(cleanRes).toEqual({ code: 0, out: "Hello\n", err: "review: score 100, clean, 0 flags\n" });
+
+    const jsonRes = run([cleanPath, "--json", "--review"]);
+    expect(jsonRes.code).toBe(0);
+    expect(jsonRes.err).toBe("");
+    const parsed = JSON.parse(jsonRes.out) as { text: string; review?: { fidelityScore: number; tier: string } };
+    expect(parsed.text).toBe("Hello");
+    expect(parsed.review?.fidelityScore).toBe(100);
+    expect(parsed.review?.tier).toBe("clean");
+  });
+
+  it("exits 3 on --fail-on-review when threshold is met and sanitizes sheet names in stderr summary", () => {
+    const sheetWithFormula = buildZip([
+      { name: "xl/worksheets/sheet1.xml", content: '<row r="1"><c r="A1"><f>1+1</f></c></row>' },
+      {
+        name: "xl/workbook.xml",
+        content: '<workbook><sheets><sheet name="Bad\u001b[31m\u202eSheet" r:id="rId1"/></sheets></workbook>',
+      },
+      {
+        name: "xl/_rels/workbook.xml.rels",
+        content: '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>',
+      },
+    ]);
+    const warnPath = file("warn-rev.xlsx", sheetWithFormula);
+    const noFail = run([warnPath, "--review"]);
+    expect(noFail.code).toBe(0);
+    expect(noFail.err).toContain("review: score 88, review_recommended, 1 flag (formula_no_cached_value x1 [Bad\\u001b[31m\\u202eSheet])");
+    expect(noFail.err).not.toContain("\u001b");
+    expect(noFail.err).not.toContain("\u202e");
+
+    expect(run([warnPath, "--fail-on-review"]).code).toBe(0);
+    expect(run([warnPath, "--fail-on-review=review_recommended"]).code).toBe(3);
+
+    const errSheet = buildZip([
+      { name: "xl/worksheets/sheet1.xml", content: '<row r="1"><c r="A1" t="e"><v>#REF!</v></c></row>' },
+    ]);
+    const reqPath = file("req-rev.xlsx", errSheet);
+    expect(run([reqPath, "--fail-on-review"]).code).toBe(3);
+    expect(run([reqPath, "--fail-on-review=review_recommended"]).code).toBe(3);
+
+    // Exit 1 takes precedence over exit 3 for unreadable files.
+    const junk = file("junk-rev.docx", "not a zip");
+    expect(run([junk, "--fail-on-review"]).code).toBe(1);
   });
 
   it("has a documented size limit", () => {

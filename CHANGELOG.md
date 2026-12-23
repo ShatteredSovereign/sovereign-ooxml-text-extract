@@ -4,6 +4,14 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Added
+
+- Opt-in deterministic extraction fidelity scoring and structural review flags via `extractOoxml(bytes, format, { review: true, reviewLimits? })`. Leaving `review` unset keeps output byte-for-byte and key-for-key identical to v0.2.0.
+- Package, `.docx`, `.xlsx` and `.pptx` detectors covering unreadable/skipped/truncated inputs, embedded images and OLE objects, low text-to-size ratio (pasted scans), hidden sheets/rows/columns/slides/text, missing cached formula values, Excel formula error literals, external workbook links, merged cells, tracked changes, unresolved deletions, comments, footnotes/endnotes, headers/footers, charts/diagrams, and presentation slide order differences.
+- Bounded report size (`maxFlags` default 100 with `omitted` counts, `maxSamplesPerFlag` default 5 with contiguous xlsx range collapsing, `maxReviewXmlBytes` default 16 MiB) and deterministic integer scoring (`fidelityScore` 0–100, tiers `clean` / `review_recommended` / `review_required`).
+- CLI flags `--review` (adds `review` to `--json` or prints a sanitized one-line summary to stderr without altering stdout) and `--fail-on-review[=review_required|review_recommended]` (exit code `3` when threshold is met; exit `1` and `2` retain precedence).
+- Exported review types: `ReviewReport`, `ReviewFlag`, `ReviewFlagCode`, `ReviewTier`, `ReviewSeverity`, `ReviewCategory`, `SuggestedAction`, `ReviewLocation`, `ReviewLimits`.
+
 ## [0.2.0] - 2026-12-22
 
 ### Added

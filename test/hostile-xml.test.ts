@@ -81,3 +81,25 @@ describe("hostile XML", () => {
     expect(extractOoxmlText(buildZip([{ name: "xl/worksheets/sheet1.xml", content: sheet }]), "xlsx")).toBe("b");
   });
 });
+
+describe("review red-team: hostile XML", () => {
+  const N = 200_000;
+
+  it("keeps review scan linear on unterminated start tags and huge attribute values", () => {
+    const body =
+      "<w:document><w:body><w:p><w:r><w:t>kept</w:t></w:r></w:p>" +
+      '<w:del attr="' + "x".repeat(500_000) + '">' +
+      '<w:p a="'.repeat(N);
+    const zip = buildZip([{ name: "word/document.xml", content: body, method: 8 }]);
+    let score = -1;
+    expect(timed(() => (score = extractOoxml(zip, "docx", { review: true }).review!.fidelityScore))).toBeLessThan(2000);
+    expect(score).toBeLessThan(100);
+  });
+
+  it("keeps xlsx review scan linear on 200,000 unclosed cells", () => {
+    const zip = buildZip([
+      { name: "xl/worksheets/sheet1.xml", content: "<row>" + '<c t="e"><f>1</f><v>#REF!</v>'.repeat(N), method: 8 },
+    ]);
+    expect(timed(() => extractOoxml(zip, "xlsx", { review: true }))).toBeLessThan(2000);
+  });
+});
