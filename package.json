@@ -1,7 +1,7 @@
 {
   "name": "sovereign-ooxml-text-extract",
   "version": "0.3.0",
-  "description": "Dependency-free text extraction from .docx, .xlsx and .pptx files, with zip-bomb protection.",
+  "description": "Dependency-free text extraction from Word, Excel and PowerPoint files (.docx, .xlsx, .pptx) in Node.js, with zip-bomb protection.",
   "license": "MIT",
   "author": "Tyler Tolbert",
   "type": "module",
@@ -32,8 +32,17 @@
     "xlsx",
     "pptx",
     "text-extraction",
-    "zip",
-    "office"
+    "office",
+    "zip-bomb",
+    "nodejs",
+    "typescript",
+    "zero-dependency",
+    "document-parsing",
+    "rag",
+    "llm",
+    "word",
+    "excel",
+    "powerpoint"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",

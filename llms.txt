@@ -1,8 +1,46 @@
 # sovereign-ooxml-text-extract
 
-> Dependency-free text extraction from .docx, .xlsx and .pptx files in Node.js, with limits on entry count and uncompressed size that protect against hostile archives.
+> Dependency-free text extraction from Word, Excel and PowerPoint files (.docx, .xlsx, .pptx) in Node.js, with limits on entry count and uncompressed size that protect against hostile archives.
 
 Node.js 22.12 or newer. ESM only. MIT license. Published on npm as `sovereign-ooxml-text-extract`. Command line: `sovereign-ooxml-text-extract extract <file> [--json] [--review]`.
+
+## When to use
+
+- You need plain text from .docx, .xlsx or .pptx (also .docm, .xlsm, .pptm) in Node.js with no runtime dependencies, for search indexing, classification or feeding text to a language model.
+- You process files you do not fully trust and want limits on entry count and inflated size, counted while inflating.
+
+## When not to use
+
+- You need layout, styles, HTML or Markdown: use a converter such as mammoth (docx to HTML) or officeParser.
+- The file is a PDF: use [sovereign-pdf-extract](https://github.com/ShatteredSovereign/sovereign-pdf-extract).
+- The file is a legacy .doc, .xls or .ppt, an OpenDocument file, or a password-protected Office file: not supported.
+
+## Install and minimal example
+
+```sh
+npm install sovereign-ooxml-text-extract
+```
+
+```ts
+import { readFile } from "node:fs/promises";
+import { extractOoxmlText } from "sovereign-ooxml-text-extract";
+
+const text = extractOoxmlText(await readFile("report.docx"), "docx");
+```
+
+## Supported formats and limits
+
+- Returns plain text. It is not a converter: layout, styles, images and formulas are not preserved.
+- Uses Node's built-in zlib and reads only the XML parts that hold text.
+- Limits are counted while inflating, so a zip bomb is stopped before it expands past the budget.
+- Optional `review: true` adds a deterministic fidelity score and structural review flags.
+- Stored and deflate ZIP entries only; ZIP64, multi-disk and encrypted entries are not supported.
+- Output: plain text, or JSON (`text`, `truncated`, `entryLimitReached`, `skippedEntries`, `emptyReason`, and `review` with `--review`).
+
+## CLI flags and exit codes
+
+- `extract <file>` flags: `--json`, `--format docx|xlsx|pptx`, `--review`, `--fail-on-review[=review_required|review_recommended]`.
+- Exit codes: 0 done, 1 the file could not be read or holds no readable document, 2 wrong usage, 3 review threshold hit. Files over 256 MiB are refused.
 
 ## Docs
 
@@ -13,9 +51,10 @@ Node.js 22.12 or newer. ESM only. MIT license. Published on npm as `sovereign-oo
 - [CONTRIBUTING](https://github.com/ShatteredSovereign/sovereign-ooxml-text-extract/blob/main/CONTRIBUTING.md): development setup and checks
 - [Security policy](https://github.com/ShatteredSovereign/sovereign-ooxml-text-extract/blob/main/SECURITY.md): private vulnerability reporting
 
-## Key facts
+## Sibling packages
 
-- Returns plain text. It is not a converter: layout, styles, images and formulas are not preserved.
-- Uses Node's built-in zlib and reads only the XML parts that hold text.
-- Limits are counted while inflating, so a zip bomb is stopped before it expands past the budget.
-- Optional `review: true` adds a deterministic fidelity score and structural review flags.
+- [sovereign-mcp-auditor](https://github.com/ShatteredSovereign/sovereign-mcp-auditor): MCP traffic inspector for VS Code and Grok Build, and a read-only scan of MCP configs and local server source.
+- [sovereign-llm-stream-parsers](https://github.com/ShatteredSovereign/sovereign-llm-stream-parsers): SSE stream parsers for OpenAI-compatible and Anthropic APIs, with tool-call accumulation and a partial-JSON reader.
+- [sovereign-repo-guardrails](https://github.com/ShatteredSovereign/sovereign-repo-guardrails): secret scan, unused exports, dependency audit and code-smell ratchets for a repository.
+- [sovereign-pdf-extract](https://github.com/ShatteredSovereign/sovereign-pdf-extract): local-first PDF text extraction with optional offline OCR and deterministic review flags.
+- [sovereign-accounting](https://github.com/ShatteredSovereign/sovereign-accounting): local-first double-entry bookkeeping CLI where agents propose, code checks, and only people sign.
