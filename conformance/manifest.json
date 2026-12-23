@@ -1,0 +1,76 @@
+{
+  "conformanceVersion": "1.0",
+  "suite": "sovereign-ooxml-text-extract",
+  "cases": [
+    {
+      "id": "docx-basic-paragraphs-and-table",
+      "category": "happy",
+      "description": "DOCX with paragraphs, XML entities, and a 2x2 table",
+      "format": "docx",
+      "input": "cases/docx-basic-paragraphs-and-table/input.docx",
+      "expected": "cases/docx-basic-paragraphs-and-table/expected.json"
+    },
+    {
+      "id": "xlsx-shared-strings-and-grid",
+      "category": "happy",
+      "description": "XLSX with shared strings, numeric cells, and workbook sheet ordering",
+      "format": "xlsx",
+      "input": "cases/xlsx-shared-strings-and-grid/input.xlsx",
+      "expected": "cases/xlsx-shared-strings-and-grid/expected.json"
+    },
+    {
+      "id": "pptx-multi-slide-with-notes",
+      "category": "happy",
+      "description": "PPTX with two slides and speaker notes",
+      "format": "pptx",
+      "input": "cases/pptx-multi-slide-with-notes/input.pptx",
+      "expected": "cases/pptx-multi-slide-with-notes/expected.json"
+    },
+    {
+      "id": "docx-tracked-changes-and-review",
+      "category": "edge",
+      "description": "DOCX with tracked deletion omitted, insertion kept, and deterministic review report enabled",
+      "format": "docx",
+      "options": {
+        "review": true
+      },
+      "input": "cases/docx-tracked-changes-and-review/input.docx",
+      "expected": "cases/docx-tracked-changes-and-review/expected.json"
+    },
+    {
+      "id": "docx-max-output-truncation",
+      "category": "edge",
+      "description": "Truncates extracted text cleanly at maxOutputChars and sets truncated=true",
+      "format": "docx",
+      "options": {
+        "maxOutputChars": 10
+      },
+      "input": "cases/docx-max-output-truncation/input.docx",
+      "expected": "cases/docx-max-output-truncation/expected.json"
+    },
+    {
+      "id": "hostile-not-a-zip",
+      "category": "hostile",
+      "description": "Non-ZIP bytes masquerading as DOCX return emptyReason=not-a-zip without throwing",
+      "format": "docx",
+      "input": "cases/hostile-not-a-zip/input.docx",
+      "expected": "cases/hostile-not-a-zip/expected.json"
+    },
+    {
+      "id": "hostile-xxe-doctype-ignored",
+      "category": "hostile",
+      "description": "XML DOCTYPE/ENTITY declarations are never resolved and normal text still extracts",
+      "format": "docx",
+      "input": "cases/hostile-xxe-doctype-ignored/input.docx",
+      "expected": "cases/hostile-xxe-doctype-ignored/expected.json"
+    },
+    {
+      "id": "hostile-unsupported-compression-method",
+      "category": "hostile",
+      "description": "Unsupported ZIP compression method on one part is skipped cleanly while valid parts extract",
+      "format": "docx",
+      "input": "cases/hostile-unsupported-compression-method/input.docx",
+      "expected": "cases/hostile-unsupported-compression-method/expected.json"
+    }
+  ]
+}

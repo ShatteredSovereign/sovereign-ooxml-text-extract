@@ -223,6 +223,10 @@ This package does one narrow thing: dependency-free text from `.docx`, `.xlsx` a
 - David Fifield's [A better zip bomb](https://www.bamsoftware.com/hacks/zipbomb/) (USENIX WOOT 2019) is good background on why entry counts and inflated sizes both need limits.
 - The file layout follows [ECMA-376 / ISO/IEC 29500](https://www.ecma-international.org/publications-and-standards/standards/ecma-376/) (Office Open XML).
 
+## Conformance
+
+Versioned cross-language JSON conformance vectors live in [`conformance/`](conformance/README.md) and are verified in CI via `test/conformance.test.ts`.
+
 ## License
 
 MIT. Copyright (c) 2026 Infinite Systems LLC. See [LICENSE](LICENSE).
