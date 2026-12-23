@@ -1,7 +1,8 @@
 /**
- * Workbook sheet order. A spreadsheet's sheets are shown in the order of the `<sheet>` entries in
- * `xl/workbook.xml`, which need not match the numbers in their part names (`sheet1.xml` can be the
- * third tab). Each entry names its part through a relationship id, resolved in `xl/_rels/workbook.xml.rels`.
+ * Workbook sheet order and sheet metadata. A spreadsheet's sheets are shown in the order of the
+ * `<sheet>` entries in `xl/workbook.xml`, which need not match the numbers in their part names
+ * (`sheet1.xml` can be the third tab). Each entry names its part through a relationship id, resolved
+ * in `xl/_rels/workbook.xml.rels`.
  *
  * Internal module: not exported from the package entry point.
  *
@@ -12,6 +13,16 @@ import { decodeXml } from "./encoding.js";
 import { attribute, decodeEntities, stripComments } from "./xml.js";
 import { readEntry } from "./zip.js";
 import type { ZipEntryMeta } from "./zip.js";
+
+/** One worksheet listed in `xl/workbook.xml`, resolved to its archive part. */
+export interface WorkbookSheet {
+  /** Resolved archive part path such as `xl/worksheets/sheet1.xml`. */
+  readonly part: string;
+  /** Sheet display name from the `name` attribute, or empty string when absent. */
+  readonly name: string;
+  /** Visibility state when the sheet is hidden or veryHidden. */
+  readonly state?: "hidden" | "veryHidden";
+}
 
 const WORKBOOK = "xl/workbook.xml";
 const WORKBOOK_RELS = "xl/_rels/workbook.xml.rels";
@@ -62,16 +73,28 @@ function localName(tag: string): string {
   return tag.slice(tag.indexOf(":") + 1);
 }
 
-/** Relationship ids of the workbook's `<sheet>` entries, in workbook order. */
-function sheetIds(workbook: string): string[] {
+interface RawSheetEntry {
+  readonly id: string;
+  readonly name: string;
+  readonly state?: "hidden" | "veryHidden";
+}
+
+/** Raw `<sheet>` entries from `xl/workbook.xml`, in workbook order. */
+function rawSheetEntries(workbook: string): RawSheetEntry[] {
   const prefixes = relationshipPrefixes(workbook);
-  const ids: string[] = [];
+  const items: RawSheetEntry[] = [];
   for (const match of workbook.matchAll(START_TAG)) {
     if (localName(match[1] as string) !== "sheet") continue;
-    const id = sheetRelationshipId(match[2] as string, prefixes);
-    if (id !== undefined) ids.push(id);
+    const attrs = match[2] as string;
+    const id = sheetRelationshipId(attrs, prefixes);
+    if (id === undefined) continue;
+    const rawName = attribute(attrs, "name");
+    const name = rawName === undefined ? "" : decodeEntities(rawName);
+    const rawState = attribute(attrs, "state");
+    const state = rawState === "hidden" || rawState === "veryHidden" ? rawState : undefined;
+    items.push(state === undefined ? { id, name } : { id, name, state });
   }
-  return ids;
+  return items;
 }
 
 /**
@@ -117,26 +140,29 @@ function relationshipTargets(rels: string): Map<string, string> {
 }
 
 /**
- * Worksheet part names in the order the workbook lists them. Parts that the workbook does not list
- * are not included; the caller keeps them in their usual order after these. Returns an empty list
- * when the workbook or its relationships are missing or unusable, so the caller falls back to
- * ordering by part name.
+ * Worksheets listed in `xl/workbook.xml` in workbook order, with resolved part path, display name
+ * and visibility state. Returns an empty list when the workbook or its relationships are missing or unusable.
  *
  * @param zip - The whole archive.
  * @param entries - The archive's entries, as listed by the ZIP reader.
  */
-export function workbookSheetOrder(zip: Buffer, entries: readonly ZipEntryMeta[]): string[] {
+export function workbookSheets(zip: Buffer, entries: readonly ZipEntryMeta[]): WorkbookSheet[] {
   const workbook = readMetadata(zip, entries, WORKBOOK);
   const rels = readMetadata(zip, entries, WORKBOOK_RELS);
   if (workbook === null || rels === null) return [];
   const targets = relationshipTargets(rels);
-  const order: string[] = [];
+  const sheets: WorkbookSheet[] = [];
   const seen = new Set<string>();
-  for (const id of sheetIds(workbook)) {
-    const target = targets.get(id);
+  for (const entry of rawSheetEntries(workbook)) {
+    const target = targets.get(entry.id);
     if (target === undefined || seen.has(target)) continue;
     seen.add(target);
-    order.push(target);
+    sheets.push(
+      entry.state === undefined
+        ? { part: target, name: entry.name }
+        : { part: target, name: entry.name, state: entry.state },
+    );
   }
-  return order;
+  return sheets;
 }
+

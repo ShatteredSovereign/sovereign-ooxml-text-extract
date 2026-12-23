@@ -15,10 +15,11 @@ It is meant for ingestion tasks such as search indexing, document classification
 
 ```sh
 npx sovereign-ooxml-text-extract extract report.docx
-npx sovereign-ooxml-text-extract extract book.xlsx --json
+npx sovereign-ooxml-text-extract extract book.xlsx --json --review
+npx sovereign-ooxml-text-extract extract book.xlsx --fail-on-review
 ```
 
-`extract` prints the plain text of a `.docx`, `.xlsx` or `.pptx` file (`.docm`, `.xlsm` and `.pptm` too). The format comes from the extension; `--format docx|xlsx|pptx` sets it for a file with another name. `--json` prints the full result (`text`, `truncated`, `entryLimitReached`, `skippedEntries`, `emptyReason`). The exit code is 0 when done, 1 when the file cannot be read or holds no readable document, and 2 for wrong usage. Files over 256 MiB are refused before they are read. Skipped parts and limits that cut the text short are reported on standard error. `npx sovereign-ooxml-text-extract feedback` still drafts a bug report or feature request, as before.
+`extract` prints the plain text of a `.docx`, `.xlsx` or `.pptx` file (`.docm`, `.xlsm` and `.pptm` too). The format comes from the extension; `--format docx|xlsx|pptx` sets it for a file with another name. `--json` prints the full result (`text`, `truncated`, `entryLimitReached`, `skippedEntries`, `emptyReason`). Add `--review` to compute a deterministic fidelity score and structural review flags (included in `--json`, or printed as one summary line on stderr without altering stdout). Add `--fail-on-review` (or `--fail-on-review=review_recommended`) to exit 3 when the review tier meets or exceeds the threshold. The exit code is 0 when done, 1 when the file cannot be read or holds no readable document, 2 for wrong usage, and 3 when `--fail-on-review` triggers. Files over 256 MiB are refused before they are read. Skipped parts and limits that cut the text short are reported on standard error. `npx sovereign-ooxml-text-extract feedback` still drafts a bug report or feature request, as before.
 
 ## Install
 
@@ -60,6 +61,35 @@ You choose the format with the second argument; the file extension is not inspec
 | `pptx` | One line per paragraph, slides in numeric order, each slide followed by its speaker notes. |
 
 XML entities (`&amp;`, `&lt;`, numeric references and so on) are decoded once. Runs of more than one blank line are collapsed.
+
+## Deterministic review flags (`review: true`)
+
+Pass `{ review: true }` to `extractOoxml` (or `--review` / `--fail-on-review` on the CLI) to attach a deterministic `review` report alongside the extracted text. Without `review: true`, output is byte-for-byte and key-for-key identical to v0.2.0.
+
+```ts
+const result = extractOoxml(bytes, "xlsx", { review: true });
+if (result.review?.tier === "review_required") {
+  console.warn("Needs review:", result.review.fidelityScore, result.review.flags);
+}
+```
+
+### Scoring and tiers
+
+All scoring uses deterministic integer math with zero runtime dependencies and zero network/LLM calls:
+
+- Penalty per code: `high` = 40 (+5 per repeat, cap 60), `warn` = 12 (+2, cap 24), `info` = 2 (+1, cap 6).
+- `fidelityScore = max(0, 100 - sum(penalty over codes))`.
+- Tiers: `review_required` if any flag is `high`, `fidelityScore < 60`, or `scanIncomplete`; `review_recommended` if any flag is `warn` or `fidelityScore < 90`; otherwise `clean`.
+- Output is bounded by `reviewLimits` (`maxFlags` default 100, `maxSamplesPerFlag` default 5, `maxReviewXmlBytes` default 16 MiB). Overflow is summarised in `review.omitted`.
+
+### Flag catalog
+
+- **Package**: `input_unreadable`, `part_skipped`, `duplicate_part`, `entry_limit_reached`, `output_truncated`, `embedded_image` (promoted to `high` when `low_text_for_size` fires; `docProps/` thumbnails are excluded), `embedded_object`, `low_text_for_size`, `empty_text_unread_parts`, `review_scan_incomplete`.
+- **docx**: `tracked_insertions`, `tracked_deletions`, `tracked_change_unresolved`, `comments_present`, `footnotes_not_read`, `endnotes_not_read`, `headers_footers_not_read`, `hidden_text`, `alt_chunk`, `floating_content`, `table_structure_flattened`, `content_controls`.
+- **xlsx**: `hidden_sheet`, `very_hidden_sheet`, `hidden_rows`, `hidden_columns`, `formula_no_cached_value`, `formula_error_value`, `external_workbook_link`, `merged_cells`, `chart_or_drawing`, `unread_sheet_kind`, `sheet_text_padding_capped`, `comments_present`, `unlisted_sheet`.
+- **pptx**: `slide_image`, `chart_or_diagram`, `table_on_slide`, `embedded_object`, `hidden_slide`, `slide_order_differs`, `comments_present`.
+
+*Scope limit*: review flags detect structural extraction risks (missing cached formula values, hidden content, embedded images/OLE objects, unread notes/headers, revisions, truncation). They do not evaluate formulas, run OCR, or verify semantic accuracy.
 
 ## Benchmarks and hostile-input results
 

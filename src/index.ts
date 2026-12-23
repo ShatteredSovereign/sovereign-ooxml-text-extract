@@ -13,6 +13,17 @@ export type {
   OoxmlFormat,
   SkippedEntry,
 } from "./types.js";
+export type {
+  ReviewCategory,
+  ReviewFlag,
+  ReviewFlagCode,
+  ReviewLimits,
+  ReviewLocation,
+  ReviewReport,
+  ReviewSeverity,
+  ReviewTier,
+  SuggestedAction,
+} from "./reviewTypes.js";
 export { extractOoxml, extractOoxmlText } from "./extract.js";
 
 export { buildFeedbackReport, detectContext, feedbackUrl, redactText } from "./feedback.js";

@@ -204,3 +204,27 @@ describe("huge single parts", () => {
     expect(extractOoxml(zip, "docx").skippedEntries).toEqual([{ name: "word/document.xml", reason: "size-limit" }]);
   });
 });
+
+describe("review red-team: hostile archives", () => {
+  it("survives 64 KiB entry names, zip-slip names, duplicate names and lying declared sizes with review: true", () => {
+    const longName = "word/media/" + "a".repeat(60_000) + ".png";
+    const zip = buildZip([
+      { name: "../word/document.xml", content: doc("EVIL") },
+      { name: "word/document.xml", content: doc("good") },
+      { name: "word/document.xml", content: doc("dup") },
+      { name: longName, content: Buffer.from([1, 2, 3]), declaredSize: 123_456 },
+    ]);
+    const result = extractOoxml(zip, "docx", { review: true });
+    expect(result.text).toBe("good");
+    expect(result.review?.flags.map((f) => f.code)).toContain("duplicate_part");
+    expect(result.review?.flags.map((f) => f.code)).toContain("embedded_image");
+  });
+
+  it("handles 300,000-deep nesting with review: true in linear time", () => {
+    const xml = "<w:document>" + "<w:x>".repeat(300_000) + "<w:p><w:r><w:t>deep</w:t></w:r></w:p>" + "</w:x>".repeat(300_000) + "</w:document>";
+    const zip = buildZip([{ name: "word/document.xml", content: xml, method: 8 }]);
+    let text = "";
+    expect(timed(() => (text = extractOoxml(zip, "docx", { review: true }).text))).toBeLessThan(3000);
+    expect(text).toBe("deep");
+  });
+});

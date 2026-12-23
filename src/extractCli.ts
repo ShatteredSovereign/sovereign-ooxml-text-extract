@@ -8,6 +8,8 @@ import { closeSync, fstatSync, openSync, readSync } from "node:fs";
 import { homedir } from "node:os";
 import { extractOoxml } from "./extract.js";
 import { extractUsage, MAX_INPUT_BYTES, parseExtractArgs } from "./cliArgs.js";
+import type { FailOnReviewTier } from "./cliArgs.js";
+import type { ReviewFlag, ReviewReport } from "./reviewTypes.js";
 import type { Extraction } from "./types.js";
 
 /** Exit code when the command finished. */
@@ -16,6 +18,8 @@ export const EXTRACT_OK = 0;
 export const EXTRACT_FAILED = 1;
 /** Exit code for wrong usage. */
 export const EXTRACT_USAGE_ERROR = 2;
+/** Exit code when `--fail-on-review` matched the extraction's review tier. */
+export const EXTRACT_REVIEW_FAILED = 3;
 
 /** Where the command writes. */
 export interface ExtractIo {
@@ -133,6 +137,30 @@ function warnIncomplete(result: Extraction, io: ExtractIo): void {
   }
 }
 
+/** Format one flag entry for the one-line stderr review summary, sanitizing any sheet name. */
+function formatFlagSummary(flag: ReviewFlag): string {
+  const base = flag.code + " x" + String(flag.count);
+  if (flag.location.format === "xlsx" && flag.location.sheet !== undefined && flag.location.sheet !== "") {
+    return base + " [" + sanitize(flag.location.sheet) + "]";
+  }
+  return base;
+}
+
+/** Format the one-line stderr review summary when `--review` is used without `--json`. */
+export function formatReviewSummary(review: ReviewReport): string {
+  const count = review.flags.length;
+  const noun = count === 1 ? "flag" : "flags";
+  const head = "review: score " + String(review.fidelityScore) + ", " + review.tier + ", " + String(count) + " " + noun;
+  if (count === 0) return head + "\n";
+  return head + " (" + review.flags.map(formatFlagSummary).join(", ") + ")\n";
+}
+
+/** True when `review.tier` meets or exceeds `threshold`. */
+function exceedsReviewThreshold(review: ReviewReport, threshold: FailOnReviewTier): boolean {
+  if (threshold === "review_required") return review.tier === "review_required";
+  return review.tier === "review_required" || review.tier === "review_recommended";
+}
+
 /** Why an empty result means the file held no readable document, or undefined when it is simply empty. */
 function failureOf(result: Extraction): string | undefined {
   if (result.emptyReason === "not-a-zip") return "not a .docx, .xlsx or .pptx file (not a ZIP archive)";
@@ -163,16 +191,32 @@ export function runExtract(argv: readonly string[], io: ExtractIo, version: stri
     io.err(sanitize(request.message) + "\n\n" + extractUsage(command));
     return EXTRACT_USAGE_ERROR;
   }
+  return executeExtract(request, io);
+}
+
+/** Execute a validated extract request and return its process exit code. */
+function executeExtract(
+  request: Extract<ReturnType<typeof parseExtractArgs>, { kind: "extract" }>,
+  io: ExtractIo,
+): number {
   const read = readBounded(request.file);
   if ("problem" in read) {
     io.err("extract: " + sanitize(request.file) + ": " + PROBLEMS[read.problem] + "\n");
     return EXTRACT_FAILED;
   }
-  const result = extractOoxml(read.bytes, request.format);
+  const result = extractOoxml(read.bytes, request.format, request.review ? { review: true } : {});
   io.out(request.json ? JSON.stringify(result) + "\n" : result.text === "" ? "" : result.text + "\n");
   warnIncomplete(result, io);
+  if (request.review && !request.json && result.review !== undefined) {
+    io.err(formatReviewSummary(result.review));
+  }
   const failure = failureOf(result);
-  if (failure === undefined) return EXTRACT_OK;
-  io.err("extract: " + sanitize(request.file) + ": " + failure + "\n");
-  return EXTRACT_FAILED;
+  if (failure !== undefined) {
+    io.err("extract: " + sanitize(request.file) + ": " + failure + "\n");
+    return EXTRACT_FAILED;
+  }
+  if (request.failOnReview !== undefined && result.review !== undefined && exceedsReviewThreshold(result.review, request.failOnReview)) {
+    return EXTRACT_REVIEW_FAILED;
+  }
+  return EXTRACT_OK;
 }

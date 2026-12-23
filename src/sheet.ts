@@ -28,6 +28,8 @@ interface Budget {
   padding: number;
   /** Characters of text still available. */
   chars: number;
+  /** Optional hook called when padding reaches its cap. */
+  onPaddingCapped: (() => void) | undefined;
 }
 
 /** The zero-based column of a cell reference such as `C1`, or `null` when it has none. */
@@ -60,7 +62,9 @@ function rowText(cells: readonly XmlElement[], shared: readonly string[], budget
   for (const cell of cells) {
     const column = Math.max(columnIndex(attribute(cell.attrs, "r")) ?? 0, previous + 1);
     // Padding is capped so a hostile `r="XFD1"` on thousands of cells cannot multiply the output.
-    const extra = Math.min(column - previous - 1, budget.padding);
+    const wanted = column - previous - 1;
+    const extra = Math.min(wanted, budget.padding);
+    if (wanted > extra) budget.onPaddingCapped?.();
     budget.padding -= extra;
     const piece = "\t".repeat(previous < 0 ? extra : extra + 1) + cellText(cell.attrs, cell.inner ?? "", shared);
     // A shared string can be referenced by any number of cells, so a small part can stand for far more
@@ -90,9 +94,14 @@ function rowNumber(row: XmlElement): number | null {
  *   large string, so output is not bounded by the size of the XML.
  * @returns The text, or `null` when it would be longer than `maxChars`.
  */
-export function sheetText(xml: string, shared: readonly string[], maxChars: number): string | null {
+export function sheetText(
+  xml: string,
+  shared: readonly string[],
+  maxChars: number,
+  onPaddingCapped?: () => void,
+): string | null {
   const rows = elements(xml, "row");
-  const budget = { padding: Math.max(xml.length, MIN_PADDING), chars: maxChars };
+  const budget: Budget = { padding: Math.max(xml.length, MIN_PADDING), chars: maxChars, onPaddingCapped };
   const lines: string[] = [];
   let last: number | null = null;
   for (const row of rows.length > 0 ? rows : [{ outer: xml, attrs: "", inner: xml }]) {
