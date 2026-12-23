@@ -176,11 +176,19 @@ function failureOf(result: Extraction): string | undefined {
  * @param io - Output.
  * @param version - Package version, for --version.
  * @param command - How the tool is run, for the help text.
+ * @param helpText - The help text to print for --help; defaults to the plain usage. cliMain.ts passes
+ *   one that adds the Star/Feedback links for a person at a terminal.
  */
-export function runExtract(argv: readonly string[], io: ExtractIo, version: string, command: string): number {
+export function runExtract(
+  argv: readonly string[],
+  io: ExtractIo,
+  version: string,
+  command: string,
+  helpText: () => string = () => extractUsage(command),
+): number {
   const request = parseExtractArgs(argv);
   if (request.kind === "help") {
-    io.out(extractUsage(command));
+    io.out(helpText());
     return EXTRACT_OK;
   }
   if (request.kind === "version") {
