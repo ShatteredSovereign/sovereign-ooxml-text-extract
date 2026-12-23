@@ -6,6 +6,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ### Added
 
+- Command line: when a PDF is passed to `extract` (a `.pdf` name, in any letter case, or a file with a `%PDF-` header read with `--format`), the error on standard error ends with `For PDF files, see sovereign-pdf-extract (https://github.com/ShatteredSovereign/sovereign-pdf-extract).` Standard output, JSON results and exit codes are unchanged, and other unsupported inputs get no hint.
 - Repository: GitHub Actions in `.github/workflows` are pinned to full commit SHAs, with the version in a comment so Dependabot can update them.
 - Repository: `.github/workflows/release.yml` publishes a `v*` tag to npm with provenance (`npm publish --provenance`) after checking that the tag matches `package.json` and running `verify` and `smoke`, then attaches the packed tarball to the GitHub Release. It uses npm trusted publishing (OIDC), which must be configured on npmjs.com before the first tagged release.
 - Repository: `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1), `.github/PULL_REQUEST_TEMPLATE.md` and `llms.txt`.
@@ -23,6 +24,10 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 - README: the install section says the package is ESM only and that CommonJS can still `require()` it on Node 22.12 and newer.
 - Tests: the hostile-input timing checks in `test/hostile-input.test.ts` compare a large input with a quarter-size one instead of a fixed wall-clock budget, so a busy machine no longer fails them while quadratic growth still does. The zip bomb and entity cases, whose work does not grow with the input, use a generous ceiling only.
+
+### Fixed
+
+- Feedback redaction: the home directory's trailing `/` and `\` characters are now trimmed by a linear scan instead of a `/[\\/]+$/` replace, which CodeQL flagged as polynomial (`js/polynomial-redos`). Results are unchanged.
 
 ## [0.3.0] - 2026-12-22
 

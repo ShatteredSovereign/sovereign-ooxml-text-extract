@@ -7,6 +7,7 @@
 import { closeSync, fstatSync, openSync, readSync } from "node:fs";
 import { homedir } from "node:os";
 import { extractOoxml } from "./extract.js";
+import { withPdfHint } from "./crossHint.js";
 import { extractUsage, MAX_INPUT_BYTES, parseExtractArgs } from "./cliArgs.js";
 import type { FailOnReviewTier } from "./cliArgs.js";
 import type { ReviewFlag, ReviewReport } from "./reviewTypes.js";
@@ -170,6 +171,30 @@ function failureOf(result: Extraction): string | undefined {
 }
 
 /**
+ * The failure text for standard error. Only a file that is not an Office container at all can be a
+ * PDF, so only `not-a-zip` failures can carry the PDF cross-hint.
+ */
+function failureMessage(failure: string, result: Extraction, file: string, bytes: Uint8Array): string {
+  return result.emptyReason === "not-a-zip" ? withPdfHint(failure, file, bytes) : failure;
+}
+
+/**
+ * The file a "Cannot tell the format from the file name" error is about, or undefined.
+ *
+ * Only that error qualifies: it is the usage error an unsupported extension such as `.pdf` reaches.
+ * Other usage errors (unknown options, bad values) are not about the input file's type.
+ */
+function unknownFormatFile(argv: readonly string[]): string | undefined {
+  const again = parseExtractArgs(argv);
+  if (again.kind !== "error" || !again.message.startsWith("Cannot tell the format from the file name.")) return undefined;
+  // After `--` every argument is positional, even one that starts with `-`.
+  const end = argv.indexOf("--");
+  const before = (end === -1 ? argv : argv.slice(0, end)).filter((arg) => !arg.startsWith("-"));
+  const positional = end === -1 ? before : [...before, ...argv.slice(end + 1)];
+  return positional[0];
+}
+
+/**
  * Run the extract command.
  *
  * @param argv - Arguments after the word "extract".
@@ -196,7 +221,7 @@ export function runExtract(
     return EXTRACT_OK;
   }
   if (request.kind === "error") {
-    io.err(sanitize(request.message) + "\n\n" + extractUsage(command));
+    io.err(sanitize(withPdfHint(request.message, unknownFormatFile(argv) ?? "")) + "\n\n" + extractUsage(command));
     return EXTRACT_USAGE_ERROR;
   }
   return executeExtract(request, io);
@@ -220,7 +245,8 @@ function executeExtract(
   }
   const failure = failureOf(result);
   if (failure !== undefined) {
-    io.err("extract: " + sanitize(request.file) + ": " + failure + "\n");
+    // Only a file that is not an Office container at all can be a PDF; the hint is for that case.
+    io.err("extract: " + sanitize(request.file) + ": " + failureMessage(failure, result, request.file, read.bytes) + "\n");
     return EXTRACT_FAILED;
   }
   if (request.failOnReview !== undefined && result.review !== undefined && exceedsReviewThreshold(result.review, request.failOnReview)) {
