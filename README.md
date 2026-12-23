@@ -147,6 +147,24 @@ Types `EmptyReason`, `OoxmlFormat`, `ExtractOptions`, `ExtractTextOptions`, `Ext
 - **Legacy formats.** `.doc`, `.xls`, `.ppt`, OpenDocument and Pages/Numbers/Keynote files are not supported.
 - **Tested** with synthetic archives and with small files written by python-docx, openpyxl and python-pptx (`test/fixtures/`). A play test also ran about 720 public test files (Apache POI, python-docx, python-pptx) and compared the text with LibreOffice's own conversion; what it found is fixed above. It has not been run against a large corpus of documents from Word, Excel and PowerPoint themselves.
 
+## Check for a newer version (`check-update`)
+
+```sh
+npx sovereign-ooxml-text-extract check-update          # human-readable
+npx sovereign-ooxml-text-extract check-update --json   # machine-readable
+```
+
+This is the only time the tool looks for updates, and it happens only when you run this command. It makes one read-only HTTPS request to `https://registry.npmjs.org/sovereign-ooxml-text-extract/latest`, gives up after 5 seconds, and installs nothing. No command checks for updates on startup or in the background, every other command stays offline, and nothing is sent beyond the package name in the URL.
+
+| Result | Output | Exit code |
+| --- | --- | --- |
+| Up to date | `sovereign-ooxml-text-extract <version> is up to date.` (or a note when your copy is newer than npm's `latest`) | 0 |
+| Update available | Current version, latest version, `npm install -g sovereign-ooxml-text-extract@latest` and `npx sovereign-ooxml-text-extract@latest` | 0 |
+| Not published on npm | Says no published version was found | 0 |
+| Offline, timeout, or an unusable registry response | `Could not check for updates: ...` on standard error, no stack trace | 2 |
+
+`--json` prints `{ package, currentVersion, latestVersion, updateAvailable, status, upgradeCommand?, error? }` on standard output, with `status` one of `up-to-date`, `update-available`, `unpublished` or `error`, and `latestVersion` `null` when unknown. Wrong arguments exit 2.
+
 ## Report a bug or request a feature
 
 ```sh
