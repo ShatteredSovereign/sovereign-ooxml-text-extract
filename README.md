@@ -179,6 +179,10 @@ Before the draft is shown, home-directory paths, API keys and tokens, e-mail add
 
 Useful options: `--bug` or `--feature`, `--title`, `--message`, `--error-file <path>` (attach a log), `--out <path>` (save the full text), `--no-open` (print the link only) and `--help`. In code, `buildFeedbackReport()` and `feedbackUrl()` do the same job and return the link without opening anything.
 
+## Star and feedback links on the command line
+
+In a terminal, `--help`, `-h`, running with no command, `extract --help` and `feedback --help` end with the repository and feedback links, and a `feedback` draft ends with one line pointing to the repository. These lines appear only when a person is reading in a terminal: they are left out when output is piped, when standard input or output is not a terminal, when a CI variable such as `CI` or `GITHUB_ACTIONS` is set, and when `--json` is used. Nothing is printed after `extract` or `check-update`, there is no install script, and nothing is contacted. Importing the library prints nothing.
+
 ## Development
 
 ```sh
