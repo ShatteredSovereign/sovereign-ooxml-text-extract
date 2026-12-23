@@ -17,6 +17,9 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - `check-update [--json]`: asks the npm registry once whether a newer version is published, and prints the upgrade command when one is. It is manual only: nothing checks for updates on startup or in the background, and every other command stays offline. A package that is not on npm is reported as not published (exit 0); offline, a timeout (5 seconds) or an unusable response exits 2 with a short message and no stack trace.
 
 ### Changed
+- Package description names Word, Excel and PowerPoint alongside .docx, .xlsx and .pptx. Keywords drop the vague `zip` and add `zip-bomb`, `nodejs`, `typescript`, `zero-dependency`, `document-parsing`, `rag`, `llm`, `word`, `excel` and `powerpoint`.
+- README: the opening sentence names Word, Excel and PowerPoint files.
+- `llms.txt`: adds When to use, When not to use (including a pointer to sovereign-pdf-extract for PDFs), install with a minimal example, CLI flags and exit codes, and sibling packages.
 
 - README: the install section says the package is ESM only and that CommonJS can still `require()` it on Node 22.12 and newer.
 - Tests: the hostile-input timing checks in `test/hostile-input.test.ts` compare a large input with a quarter-size one instead of a fixed wall-clock budget, so a busy machine no longer fails them while quadratic growth still does. The zip bomb and entity cases, whose work does not grow with the input, use a generous ceiling only.

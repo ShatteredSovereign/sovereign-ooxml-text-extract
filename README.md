@@ -7,7 +7,7 @@
 
 ![Terminal demo: text extracted from synthetic docx, xlsx and pptx files, then a zip bomb, zip-slip names, XXE, entity expansion and corrupted archives handled with default limits](https://raw.githubusercontent.com/ShatteredSovereign/sovereign-ooxml-text-extract/main/docs/demo.gif)
 
-Extract plain text from `.docx`, `.xlsx` and `.pptx` files in Node.js, with no runtime dependencies. It uses Node's built-in `zlib`, reads only the XML parts that hold text, and enforces limits on entry count and uncompressed size, counted while inflating, so a hostile archive cannot expand past a budget you control. [Limits and safety](#limits-and-safety) says what that does and does not cover.
+Extract plain text from Word, Excel and PowerPoint files (`.docx`, `.xlsx`, `.pptx`) in Node.js, with no runtime dependencies. It uses Node's built-in `zlib`, reads only the XML parts that hold text, and enforces limits on entry count and uncompressed size, counted while inflating, so a hostile archive cannot expand past a budget you control. [Limits and safety](#limits-and-safety) says what that does and does not cover.
 
 It is meant for ingestion tasks such as search indexing, document classification and feeding text to a language model. It is not a document converter: layout, styles, images, comments and formulas are not preserved.
 
