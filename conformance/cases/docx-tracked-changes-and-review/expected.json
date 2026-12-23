@@ -1,0 +1,61 @@
+{
+  "text": "Approved final text.",
+  "truncated": false,
+  "entryLimitReached": false,
+  "skippedEntries": [],
+  "review": {
+    "version": 1,
+    "fidelityScore": 96,
+    "tier": "clean",
+    "flags": [
+      {
+        "code": "tracked_deletions",
+        "severity": "info",
+        "category": "revisions",
+        "location": {
+          "format": "docx",
+          "part": "word/document.xml",
+          "paragraph": 1
+        },
+        "samples": [
+          {
+            "format": "docx",
+            "part": "word/document.xml",
+            "paragraph": 1
+          }
+        ],
+        "count": 1,
+        "summary": "Document contains tracked deletions, which were omitted from extracted text.",
+        "suggestedAction": "human_review"
+      },
+      {
+        "code": "tracked_insertions",
+        "severity": "info",
+        "category": "revisions",
+        "location": {
+          "format": "docx",
+          "part": "word/document.xml",
+          "paragraph": 1
+        },
+        "samples": [
+          {
+            "format": "docx",
+            "part": "word/document.xml",
+            "paragraph": 1
+          }
+        ],
+        "count": 1,
+        "summary": "Document contains tracked insertions, which are included as accepted text.",
+        "suggestedAction": "human_review"
+      }
+    ],
+    "omitted": {},
+    "scanIncomplete": false,
+    "stats": {
+      "inputBytes": 449,
+      "textChars": 20,
+      "partsRead": 1,
+      "mediaBytes": 0
+    }
+  }
+}
