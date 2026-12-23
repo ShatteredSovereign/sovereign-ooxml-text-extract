@@ -4,6 +4,8 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-22
+
 ### Added
 
 - Opt-in deterministic extraction fidelity scoring and structural review flags via `extractOoxml(bytes, format, { review: true, reviewLimits? })`. Leaving `review` unset keeps output byte-for-byte and key-for-key identical to v0.2.0.
