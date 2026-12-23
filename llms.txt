@@ -1,0 +1,21 @@
+# sovereign-ooxml-text-extract
+
+> Dependency-free text extraction from .docx, .xlsx and .pptx files in Node.js, with limits on entry count and uncompressed size that protect against hostile archives.
+
+Node.js 22.12 or newer. ESM only. MIT license. Published on npm as `sovereign-ooxml-text-extract`. Command line: `sovereign-ooxml-text-extract extract <file> [--json] [--review]`.
+
+## Docs
+
+- [README](https://github.com/ShatteredSovereign/sovereign-ooxml-text-extract/blob/main/README.md): install, command line, library usage, review flags, limits and comparison
+- [CHANGELOG](https://github.com/ShatteredSovereign/sovereign-ooxml-text-extract/blob/main/CHANGELOG.md): changes per version
+- [Examples](https://github.com/ShatteredSovereign/sovereign-ooxml-text-extract/tree/main/examples): runnable Node.js examples
+- [Conformance fixtures](https://github.com/ShatteredSovereign/sovereign-ooxml-text-extract/tree/main/conformance): versioned JSON test vectors
+- [CONTRIBUTING](https://github.com/ShatteredSovereign/sovereign-ooxml-text-extract/blob/main/CONTRIBUTING.md): development setup and checks
+- [Security policy](https://github.com/ShatteredSovereign/sovereign-ooxml-text-extract/blob/main/SECURITY.md): private vulnerability reporting
+
+## Key facts
+
+- Returns plain text. It is not a converter: layout, styles, images and formulas are not preserved.
+- Uses Node's built-in zlib and reads only the XML parts that hold text.
+- Limits are counted while inflating, so a zip bomb is stopped before it expands past the budget.
+- Optional `review: true` adds a deterministic fidelity score and structural review flags.

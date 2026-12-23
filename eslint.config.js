@@ -56,7 +56,7 @@ export default defineConfig(
   },
   {
     // Smoke-test scripts are plain Node.js ESM that run outside the TypeScript project.
-    files: ["scripts/**/*.mjs"],
+    files: ["scripts/**/*.mjs", "examples/**/*.mjs"],
     ...tseslint.configs.disableTypeChecked,
     languageOptions: {
       parserOptions: { projectService: false },

@@ -6,8 +6,20 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ### Added
 
+- Repository: GitHub Actions in `.github/workflows` are pinned to full commit SHAs, with the version in a comment so Dependabot can update them.
+- Repository: `.github/workflows/release.yml` publishes a `v*` tag to npm with provenance (`npm publish --provenance`) after checking that the tag matches `package.json` and running `verify` and `smoke`, then attaches the packed tarball to the GitHub Release. It uses npm trusted publishing (OIDC), which must be configured on npmjs.com before the first tagged release.
+- Repository: `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1), `.github/PULL_REQUEST_TEMPLATE.md` and `llms.txt`.
+- Repository: `CHANGELOG.md` is included in the npm package.
+- `examples/`: a runnable Node.js example that uses the built package from a checkout.
+- README: a "More from Tyler" section linking the GitHub profile and the other public repositories.
+- CONTRIBUTING: documents the CI platform policy (Ubuntu and Windows required, macOS optional).
 - Command line: `--help`, `-h`, no command, `extract --help` and `feedback --help` end with the repository and feedback links, and a `feedback` draft ends with one line pointing to the repository, only when a person is reading in a terminal. Output is unchanged when piped, in CI, or with `--json`. No install script was added.
 - `check-update [--json]`: asks the npm registry once whether a newer version is published, and prints the upgrade command when one is. It is manual only: nothing checks for updates on startup or in the background, and every other command stays offline. A package that is not on npm is reported as not published (exit 0); offline, a timeout (5 seconds) or an unusable response exits 2 with a short message and no stack trace.
+
+### Changed
+
+- README: the install section says the package is ESM only and that CommonJS can still `require()` it on Node 22.12 and newer.
+- Tests: the hostile-input timing checks in `test/hostile-input.test.ts` compare a large input with a quarter-size one instead of a fixed wall-clock budget, so a busy machine no longer fails them while quadratic growth still does. The zip bomb and entity cases, whose work does not grow with the input, use a generous ceiling only.
 
 ## [0.3.0] - 2026-12-22
 
