@@ -27,7 +27,7 @@ npx sovereign-ooxml-text-extract extract book.xlsx --fail-on-review
 npm install sovereign-ooxml-text-extract
 ```
 
-Requires Node 22.12 or newer (Node 18 and 20 are past upstream end-of-life). Working on the repository itself needs 22.22.2 or newer (or 24.15+ on Node 24); see [CONTRIBUTING.md](CONTRIBUTING.md). ESM only.
+Requires Node 22.12 or newer (Node 18 and 20 are past upstream end-of-life). Working on the repository itself needs 22.22.2 or newer (or 24.15+ on Node 24); see [CONTRIBUTING.md](CONTRIBUTING.md). ESM only: the package ships no CommonJS build. On Node 22.12 and newer, CommonJS code can still load it with `require()`, because those Node versions can `require()` an ES module that has no top-level `await`.
 
 ## Usage
 
@@ -234,3 +234,13 @@ Versioned cross-language JSON conformance vectors live in [`conformance/`](confo
 ## License
 
 MIT. Copyright (c) 2026 Infinite Systems LLC. See [LICENSE](LICENSE).
+
+## More from Tyler
+
+Other open-source projects by [Tyler Tolbert](https://github.com/ShatteredSovereign):
+
+- [sovereign-llm-stream-parsers](https://github.com/ShatteredSovereign/sovereign-llm-stream-parsers): SSE stream parsers for OpenAI-compatible and Anthropic APIs, with tool-call accumulation and a partial-JSON reader.
+- [sovereign-pdf-extract](https://github.com/ShatteredSovereign/sovereign-pdf-extract): local-first PDF and offline OCR text extraction with deterministic review flags.
+- [sovereign-repo-guardrails](https://github.com/ShatteredSovereign/sovereign-repo-guardrails): secret scan, dead exports, dependency audit and code-smell ratchets for a repository.
+- [sovereign-accounting](https://github.com/ShatteredSovereign/sovereign-accounting): local-first double-entry bookkeeping CLI where agents propose, code checks, and only people sign.
+- [sovereign-mcp-auditor](https://github.com/ShatteredSovereign/sovereign-mcp-auditor): MCP traffic logging, latency and error reporting per server, and pattern scanning of local MCP server source.

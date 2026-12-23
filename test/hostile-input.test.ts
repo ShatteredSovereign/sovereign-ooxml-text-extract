@@ -6,15 +6,26 @@
 import { deflateRawSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { extractOoxml, extractOoxmlText } from "../src/index.js";
+import { describeScaling, fastestMs, HOSTILE_CEILING_MS, linearRatioLimit, measureScaling } from "./helpers/timing.js";
 import { buildZip } from "./helpers/zip.js";
 
 const MIB = 1024 * 1024;
 
-/** Milliseconds `fn` takes to run once. */
-function timed(fn: () => unknown): number {
-  const start = performance.now();
-  fn();
-  return performance.now() - start;
+/**
+ * Checks that hostile input is handled in time that grows linearly with its size.
+ *
+ * `build(units)` makes the input. The time for `large` units is compared with the
+ * time for a quarter of them (see helpers/timing.ts), so a busy machine does not
+ * fail the test, while quadratic growth (about 16x for 4x the input) does. A
+ * generous ceiling catches a hang. `check` asserts the outcome on the large input.
+ */
+function expectLinear(build: (units: number) => Uint8Array, large: number, run: (zip: Uint8Array) => unknown, check: () => void): void {
+  const small = build(large / 4);
+  const big = build(large);
+  const scaling = measureScaling(() => run(small), () => run(big));
+  check();
+  expect(scaling.ratio, describeScaling(scaling)).toBeLessThan(linearRatioLimit(4));
+  expect(scaling.largeMs).toBeLessThan(HOSTILE_CEILING_MS);
 }
 
 /** Word body with one paragraph of `text`. */
@@ -34,7 +45,9 @@ describe("zip bombs", () => {
     ]);
     expect(bomb.length).toBeLessThan(MIB);
     let result = extractOoxml(new Uint8Array(0), "docx");
-    expect(timed(() => (result = extractOoxml(bomb, "docx")))).toBeLessThan(2000);
+    // Inflation stops at the size budget, so the time does not grow with the bomb's
+    // expanded size. Only a generous ceiling is checked (helpers/timing.ts).
+    expect(fastestMs(() => (result = extractOoxml(bomb, "docx")))).toBeLessThan(HOSTILE_CEILING_MS);
     expect(result).toMatchObject({ text: "", skippedEntries: [{ name: "word/document.xml", reason: "size-limit" }] });
   });
 
@@ -102,23 +115,27 @@ describe("XML entities", () => {
     }
     const zip = buildZip([{ name: "word/document.xml", content: `<?xml version="1.0"?>${dtd}]>${doc("&lol9;")}`, method: 8 }]);
     let text = "";
-    expect(timed(() => (text = extractOoxmlText(zip, "docx")))).toBeLessThan(1000);
+    // The entities are never expanded, so the work is reading the DTD once.
+    expect(fastestMs(() => (text = extractOoxmlText(zip, "docx")))).toBeLessThan(HOSTILE_CEILING_MS);
     expect(text).toBe("&lol9;");
   });
 });
 
 describe("deeply nested XML", () => {
-  it("reads text inside 100,000 nested elements without recursing", () => {
-    const xml = `<w:document>${"<w:x>".repeat(100_000)}<w:p><w:r><w:t>deep</w:t></w:r></w:p>${"</w:x>".repeat(100_000)}</w:document>`;
-    const zip = buildZip([{ name: "word/document.xml", content: xml, method: 8 }]);
+  it("reads text inside 100,000 nested elements without recursing, in linear time", () => {
+    const build = (depth: number): Uint8Array => {
+      const xml = `<w:document>${"<w:x>".repeat(depth)}<w:p><w:r><w:t>deep</w:t></w:r></w:p>${"</w:x>".repeat(depth)}</w:document>`;
+      return buildZip([{ name: "word/document.xml", content: xml, method: 8 }]);
+    };
     let text = "";
-    expect(timed(() => (text = extractOoxmlText(zip, "docx")))).toBeLessThan(2000);
-    expect(text).toBe("deep");
+    expectLinear(build, 100_000, (zip) => (text = extractOoxmlText(zip, "docx")), () => {
+      expect(text).toBe("deep");
+    });
   });
 
-  it("handles 100,000 nested unclosed elements quickly", () => {
-    const zip = buildZip([{ name: "word/document.xml", content: "<w:p>".repeat(100_000), method: 8 }]);
-    expect(timed(() => extractOoxml(zip, "docx"))).toBeLessThan(2000);
+  it("handles 100,000 nested unclosed elements in linear time", () => {
+    const build = (depth: number): Uint8Array => buildZip([{ name: "word/document.xml", content: "<w:p>".repeat(depth), method: 8 }]);
+    expectLinear(build, 100_000, (zip) => extractOoxml(zip, "docx"), () => undefined);
   });
 });
 
@@ -221,10 +238,13 @@ describe("review red-team: hostile archives", () => {
   });
 
   it("handles 300,000-deep nesting with review: true in linear time", () => {
-    const xml = "<w:document>" + "<w:x>".repeat(300_000) + "<w:p><w:r><w:t>deep</w:t></w:r></w:p>" + "</w:x>".repeat(300_000) + "</w:document>";
-    const zip = buildZip([{ name: "word/document.xml", content: xml, method: 8 }]);
+    const build = (depth: number): Uint8Array => {
+      const xml = "<w:document>" + "<w:x>".repeat(depth) + "<w:p><w:r><w:t>deep</w:t></w:r></w:p>" + "</w:x>".repeat(depth) + "</w:document>";
+      return buildZip([{ name: "word/document.xml", content: xml, method: 8 }]);
+    };
     let text = "";
-    expect(timed(() => (text = extractOoxml(zip, "docx", { review: true }).text))).toBeLessThan(3000);
-    expect(text).toBe("deep");
+    expectLinear(build, 300_000, (zip) => (text = extractOoxml(zip, "docx", { review: true }).text), () => {
+      expect(text).toBe("deep");
+    });
   });
 });
