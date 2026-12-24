@@ -8,7 +8,10 @@
  * @packageDocumentation
  */
 
+import { decodeXml } from "./encoding.js";
 import type { OoxmlFormat } from "./types.js";
+import { dropAlternateFallbacks } from "./wordml.js";
+import { stripComments } from "./xml.js";
 
 /** The namespace each format's text lives in (transitional and strict URIs), and the prefix the readers expect. */
 interface Expected {
@@ -44,15 +47,32 @@ const DECLARATION = /\sxmlns:([A-Za-z_][\w.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
  * @param xml - One part's XML.
  * @param format - The document format the part belongs to.
  */
-export function withUsualPrefix(xml: string, format: OoxmlFormat): string {
+function parseRootBindings(xml: string): Map<string, string> {
   const root = ROOT_TAG.exec(xml)?.[0] ?? "";
-  const { uris, prefix: usual } = EXPECTED[format];
   const bound = new Map<string, string>();
-  for (const declaration of root.matchAll(DECLARATION)) bound.set(declaration[1] as string, declaration[2] ?? (declaration[3] as string));
+  for (const decl of root.matchAll(DECLARATION)) bound.set(decl[1] as string, decl[2] ?? (decl[3] as string));
+  return bound;
+}
+
+function findBoundPrefix(bound: ReadonlyMap<string, string>, uris: readonly string[]): string | null {
   let found: string | null = null;
   for (const [name, uri] of bound) if (uris.includes(uri)) found = name;
+  return found;
+}
+
+/** Normalize an alternate namespace prefix on `xml` to the format's usual prefix when safe. */
+export function withUsualPrefix(xml: string, format: OoxmlFormat): string {
+  const { uris, prefix: usual } = EXPECTED[format];
+  const bound = parseRootBindings(xml);
+  const found = findBoundPrefix(bound, uris);
   const usualName = usual.slice(0, -1);
-  // Leave the part alone when it needs no change, or when the usual prefix means something else in it.
   if (found === null || found + ":" === usual || (usualName !== "" && bound.has(usualName))) return xml;
   return xml.replaceAll("<" + found + ":", "<" + usual).replaceAll("</" + found + ":", "</" + usual);
+}
+
+/** Decode raw XML bytes and normalize comments, namespaces, and alternate fallbacks. */
+export function preparePartXml(data: Buffer, format: OoxmlFormat): string | null {
+  const decoded = decodeXml(data);
+  if (decoded === null) return null;
+  return dropAlternateFallbacks(withUsualPrefix(stripComments(decoded), format));
 }

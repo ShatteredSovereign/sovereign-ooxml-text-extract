@@ -87,30 +87,25 @@ export function problemOf(error: unknown): ReadProblem {
  * @param limit - The most bytes to accept.
  * @param ops - The file-system calls to use.
  */
+function readFdBounded(fd: number, limit: number, ops: FileOps): FileRead {
+  const stat = ops.stat(fd);
+  if (!stat.isFile()) return { problem: "not-a-file" };
+  if (stat.size > limit) return { problem: "too-large" };
+  const buffer = Buffer.alloc(limit + 1);
+  let length = 0;
+  while (length < buffer.length) {
+    const n = ops.read(fd, buffer, length, buffer.length - length);
+    if (n === 0) break;
+    length += n;
+  }
+  return length > limit ? { problem: "too-large" } : { bytes: buffer.subarray(0, length) };
+}
+
+/** Read a regular file up to `limit` bytes without following unbounded streams. */
 export function readBounded(path: string, limit = MAX_INPUT_BYTES, ops: FileOps = NODE_FILES): FileRead {
   let fd: number;
-  try {
-    fd = ops.open(path);
-  } catch (error) {
-    return { problem: problemOf(error) };
-  }
-  try {
-    const stat = ops.stat(fd);
-    if (!stat.isFile()) return { problem: "not-a-file" };
-    if (stat.size > limit) return { problem: "too-large" };
-    const buffer = Buffer.alloc(limit + 1);
-    let length = 0;
-    while (length < buffer.length) {
-      const n = ops.read(fd, buffer, length, buffer.length - length);
-      if (n === 0) break;
-      length += n;
-    }
-    return length > limit ? { problem: "too-large" } : { bytes: buffer.subarray(0, length) };
-  } catch (error) {
-    return { problem: problemOf(error) };
-  } finally {
-    ops.close(fd);
-  }
+  try { fd = ops.open(path); } catch (error) { return { problem: problemOf(error) }; }
+  try { return readFdBounded(fd, limit, ops); } catch (error) { return { problem: problemOf(error) }; } finally { ops.close(fd); }
 }
 
 /** Characters that can rewrite or break a terminal line: controls, DEL, C1 and bidirectional marks. */
@@ -127,7 +122,8 @@ const UNSAFE = /[\u0000-\u001f\u007f-\u009f\u200e\u200f\u2028-\u202e\u2066-\u206
 export function sanitize(text: string, home = homedir()): string {
   const hidden = home.length > 1 ? text.replaceAll(home, "~") : text;
   const clean = hidden.replace(UNSAFE, (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
-  return clean.length > 200 ? clean.slice(0, 200) + "..." : clean;
+  const MAX_SANITIZE_CHARS = 200;
+  return clean.length > MAX_SANITIZE_CHARS ? clean.slice(0, MAX_SANITIZE_CHARS) + "..." : clean;
 }
 
 /** Describe an incomplete result on standard error, so a partial extraction is never silent. */
@@ -204,13 +200,17 @@ function unknownFormatFile(argv: readonly string[]): string | undefined {
  * @param helpText - The help text to print for --help; defaults to the plain usage. cliMain.ts passes
  *   one that adds the Star/Feedback links for a person at a terminal.
  */
-export function runExtract(
-  argv: readonly string[],
-  io: ExtractIo,
-  version: string,
-  command: string,
-  helpText: () => string = () => extractUsage(command),
-): number {
+/** Runtime metadata for {@link runExtract}. */
+export interface RunExtractOptions {
+  readonly version: string;
+  readonly command: string;
+  readonly helpText?: () => string;
+}
+
+/** Execute the `extract` CLI subcommand and return its exit code. */
+export function runExtract(argv: readonly string[], io: ExtractIo, options: RunExtractOptions): number {
+  const { version, command } = options;
+  const helpText = options.helpText ?? ((): string => extractUsage(command));
   const request = parseExtractArgs(argv);
   if (request.kind === "help") {
     io.out(helpText());
@@ -228,6 +228,28 @@ export function runExtract(
 }
 
 /** Execute a validated extract request and return its process exit code. */
+function formatExtractStdout(request: Extract<ReturnType<typeof parseExtractArgs>, { kind: "extract" }>, result: Extraction): string {
+  if (request.json) return JSON.stringify(result) + "\n";
+  return result.text === "" ? "" : result.text + "\n";
+}
+
+function evaluateExtractOutcome(
+  request: Extract<ReturnType<typeof parseExtractArgs>, { kind: "extract" }>,
+  result: Extraction,
+  bytes: Buffer,
+  io: ExtractIo,
+): number {
+  const failure = failureOf(result);
+  if (failure !== undefined) {
+    io.err("extract: " + sanitize(request.file) + ": " + failureMessage(failure, result, request.file, bytes) + "\n");
+    return EXTRACT_FAILED;
+  }
+  if (request.failOnReview !== undefined && result.review !== undefined && exceedsReviewThreshold(result.review, request.failOnReview)) {
+    return EXTRACT_REVIEW_FAILED;
+  }
+  return EXTRACT_OK;
+}
+
 function executeExtract(
   request: Extract<ReturnType<typeof parseExtractArgs>, { kind: "extract" }>,
   io: ExtractIo,
@@ -238,19 +260,8 @@ function executeExtract(
     return EXTRACT_FAILED;
   }
   const result = extractOoxml(read.bytes, request.format, request.review ? { review: true } : {});
-  io.out(request.json ? JSON.stringify(result) + "\n" : result.text === "" ? "" : result.text + "\n");
+  io.out(formatExtractStdout(request, result));
   warnIncomplete(result, io);
-  if (request.review && !request.json && result.review !== undefined) {
-    io.err(formatReviewSummary(result.review));
-  }
-  const failure = failureOf(result);
-  if (failure !== undefined) {
-    // Only a file that is not an Office container at all can be a PDF; the hint is for that case.
-    io.err("extract: " + sanitize(request.file) + ": " + failureMessage(failure, result, request.file, read.bytes) + "\n");
-    return EXTRACT_FAILED;
-  }
-  if (request.failOnReview !== undefined && result.review !== undefined && exceedsReviewThreshold(result.review, request.failOnReview)) {
-    return EXTRACT_REVIEW_FAILED;
-  }
-  return EXTRACT_OK;
+  if (request.review && !request.json && result.review !== undefined) io.err(formatReviewSummary(result.review));
+  return evaluateExtractOutcome(request, result, read.bytes, io);
 }

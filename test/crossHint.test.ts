@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { extensionOf, hasPdfExtension, hasPdfHeader, PDF_HINT, withPdfHint } from "../src/crossHint.js";
+import { PDF_HINT, withPdfHint } from "../src/crossHint.js";
 import { runExtract } from "../src/extractCli.js";
 import type { ExtractIo } from "../src/extractCli.js";
 import { buildZip } from "./helpers/zip.js";
@@ -32,28 +32,28 @@ function run(argv: string[]): { code: number; out: string; err: string } {
   const out: string[] = [];
   const err: string[] = [];
   const io: ExtractIo = { out: (t) => out.push(t), err: (t) => err.push(t) };
-  const code = runExtract(argv, io, "9.9.9", "tool");
+  const code = runExtract(argv, io, { version: "9.9.9", command: "tool" });
   return { code, out: out.join(""), err: err.join("") };
 }
 
 describe("cross-hint helpers", () => {
   it("reads extensions case-insensitively from either path separator", () => {
-    expect(extensionOf("a/b/Report.PDF")).toBe("pdf");
-    expect(extensionOf("C:\\docs\\Report.Pdf")).toBe("pdf");
-    expect(extensionOf(".pdf")).toBe("");
-    expect(extensionOf("noext")).toBe("");
-    expect(hasPdfExtension("x.PDF")).toBe(true);
-    expect(hasPdfExtension("x.pdf.txt")).toBe(false);
+    expect(withPdfHint("err", "a/b/Report.PDF")).toContain(PDF_HINT);
+    expect(withPdfHint("err", "C:\\docs\\Report.Pdf")).toContain(PDF_HINT);
+    expect(withPdfHint("err", ".pdf")).toBe("err");
+    expect(withPdfHint("err", "noext")).toBe("err");
+    expect(withPdfHint("err", "x.PDF")).toContain(PDF_HINT);
+    expect(withPdfHint("err", "x.pdf.txt")).toBe("err");
   });
 
   it("finds the PDF header only within the first 1024 bytes", () => {
-    expect(hasPdfHeader(PDF)).toBe(true);
-    expect(hasPdfHeader(Buffer.concat([Buffer.alloc(1000, 0x20), PDF]))).toBe(true);
-    expect(hasPdfHeader(Buffer.concat([Buffer.alloc(2000, 0x20), PDF]))).toBe(false);
-    expect(hasPdfHeader(PNG)).toBe(false);
-    expect(hasPdfHeader(new Uint8Array())).toBe(false);
+    expect(withPdfHint("err", "blob", PDF)).toContain(PDF_HINT);
+    expect(withPdfHint("err", "blob", Buffer.concat([Buffer.alloc(1000, 0x20), PDF]))).toContain(PDF_HINT);
+    expect(withPdfHint("err", "blob", Buffer.concat([Buffer.alloc(2000, 0x20), PDF]))).toBe("err");
+    expect(withPdfHint("err", "blob", PNG)).toBe("err");
+    expect(withPdfHint("err", "blob", new Uint8Array())).toBe("err");
     const view = new Uint8Array(Buffer.concat([Buffer.from("xx"), PDF])).subarray(2);
-    expect(hasPdfHeader(view)).toBe(true);
+    expect(withPdfHint("err", "blob", view)).toContain(PDF_HINT);
   });
 
   it("appends the neutral hint only for PDF inputs, with no em dash", () => {
