@@ -49,32 +49,32 @@ function tagAt(xml: string, at: number, tag: string): TagAt | typeof CUT_OFF | n
  * matches its own start tag, so nested elements of the same name stay inside it.
  * An element that is never closed is left out. Runs in linear time.
  */
+interface OuterState { depth: number; outerStart: number; found: string[] }
+
+function stepOuterTag(xml: string, t: { kind: "self" | "open" | "close"; start: number; end: number }, st: OuterState): void {
+  if (t.kind === "self") {
+    if (st.depth === 0) st.found.push(xml.slice(t.start, t.end));
+    return;
+  }
+  if (t.kind === "open") {
+    if (st.depth === 0) st.outerStart = t.start;
+    st.depth += 1;
+    return;
+  }
+  if (st.depth > 0 && --st.depth === 0) st.found.push(xml.slice(st.outerStart, t.end));
+}
+
+/** Find every outermost element named `tag` in linear time, ignoring unclosed tags. */
 export function outerBlocks(xml: string, tag: string): string[] {
-  const found: string[] = [];
-  let depth = 0;
-  let outerStart = -1;
+  const st: OuterState = { depth: 0, outerStart: -1, found: [] };
   let at = xml.indexOf("<");
   while (at !== -1) {
     const t = tagAt(xml, at, tag);
-    // Looking for ">" past this point finds nothing for any later tag either. Searching again from
-    // every later "<" would make a part of repeated unterminated start tags quadratic.
     if (t === CUT_OFF) break;
-    if (t !== null) {
-      if (t.kind === "self" && depth === 0) found.push(xml.slice(t.start, t.end));
-      if (t.kind === "open") {
-        if (depth === 0) outerStart = t.start;
-        depth += 1;
-      }
-      if (t.kind === "close" && depth > 0) {
-        depth -= 1;
-        if (depth === 0) found.push(xml.slice(outerStart, t.end));
-      }
-      at = xml.indexOf("<", t.end);
-    } else {
-      at = xml.indexOf("<", at + 1);
-    }
+    if (t !== null) { stepOuterTag(xml, t, st); at = xml.indexOf("<", t.end); }
+    else at = xml.indexOf("<", at + 1);
   }
-  return found;
+  return st.found;
 }
 
 /** Spans of every outermost element named tag, as [start, end) offsets. Same scan as outerBlocks. */

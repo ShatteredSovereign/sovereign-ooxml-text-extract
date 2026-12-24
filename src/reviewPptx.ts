@@ -18,6 +18,15 @@ export interface InflatedSlide {
   readonly xml: string;
 }
 
+/** Input bundle for {@link scanPptxReview}. */
+export interface PptxReviewInput {
+  readonly zip: Buffer;
+  readonly entries: readonly ZipEntryMeta[];
+  readonly slides: readonly InflatedSlide[];
+  readonly collector: ReviewCollector;
+  readonly reader: ReviewXmlReader;
+}
+
 const PRESENTATION = "ppt/presentation.xml";
 const PRESENTATION_RELS = "ppt/_rels/presentation.xml.rels";
 const COMMENTS_PART = /^ppt\/comments\/.+/;
@@ -26,12 +35,10 @@ const HIDDEN_SLIDE = /<p:sld\b[^<>]*\bshow\s*=\s*(?:"(?:0|false)"|'(?:0|false)'|
 const CHART_OR_DIAGRAM_REF = /\/(?:chart|diagram)\b|<(?:c:chart|dgm:relIds)(?=[\s/>])/;
 const START_TAG = /<([^\s/<>]+)([^<>]*)>/g;
 
-/** Count non-overlapping matches of a global regex. */
 function countMatches(text: string, pattern: RegExp): number {
   return text.match(pattern)?.length ?? 0;
 }
 
-/** Resolve a presentation relationship target to a slide number, or null. */
 function slideNumberFromTarget(target: string): number | null {
   const clean = target.replace(/\\/g, "/").replace(/^\/+/, "");
   const normalized = clean.startsWith("ppt/") ? clean : "ppt/" + clean;
@@ -39,7 +46,6 @@ function slideNumberFromTarget(target: string): number | null {
   return match === null ? null : Number(match[1]);
 }
 
-/** Map relationship ids in presentation.xml.rels to slide numbers. */
 function slideTargets(relsXml: string): Map<string, number> {
   const targets = new Map<string, number>();
   for (const match of relsXml.matchAll(START_TAG)) {
@@ -55,20 +61,7 @@ function slideTargets(relsXml: string): Map<string, number> {
   return targets;
 }
 
-/** Check whether ppt/presentation.xml sldIdLst orders slides differently from numeric file names. */
-function checkSlideOrder(
-  zip: Buffer,
-  entries: readonly ZipEntryMeta[],
-  collector: ReviewCollector,
-  reader: ReviewXmlReader,
-): void {
-  const presEntry = entries.find((e) => e.name === PRESENTATION);
-  const relsEntry = entries.find((e) => e.name === PRESENTATION_RELS);
-  if (presEntry === undefined || relsEntry === undefined) return;
-  const presXml = reader.readXml(zip, presEntry, "pptx");
-  const relsXml = presXml === null ? null : reader.readXml(zip, relsEntry, "pptx");
-  if (presXml === null || relsXml === null) return;
-  const targets = slideTargets(relsXml);
+function extractSlideOrder(presXml: string, targets: Map<string, number>): number[] {
   const order: number[] = [];
   for (const match of presXml.matchAll(/<p:sldId(\s[^<>]*)?\/?>/g)) {
     const id = attribute(match[1] ?? "", "r:id");
@@ -76,31 +69,45 @@ function checkSlideOrder(
     const slide = targets.get(decodeEntities(id));
     if (slide !== undefined) order.push(slide);
   }
+  return order;
+}
+
+function isOutOfOrder(order: readonly number[]): boolean {
   for (let i = 1; i < order.length; i++) {
-    if ((order[i] as number) < (order[i - 1] as number)) {
-      collector.add("slide_order_differs", PRESENTATION, { format: "pptx", part: PRESENTATION });
-      return;
-    }
+    if ((order[i] as number) < (order[i - 1] as number)) return true;
+  }
+  return false;
+}
+
+function checkSlideOrder(zip: Buffer, entries: readonly ZipEntryMeta[], collector: ReviewCollector, reader: ReviewXmlReader): void {
+  const presEntry = entries.find((e) => e.name === PRESENTATION);
+  const relsEntry = entries.find((e) => e.name === PRESENTATION_RELS);
+  if (presEntry === undefined || relsEntry === undefined) return;
+  const presXml = reader.readXml(zip, presEntry, "pptx");
+  const relsXml = presXml === null ? null : reader.readXml(zip, relsEntry, "pptx");
+  if (presXml === null || relsXml === null) return;
+  const order = extractSlideOrder(presXml, slideTargets(relsXml));
+  if (isOutOfOrder(order)) {
+    collector.add("slide_order_differs", PRESENTATION, { format: "pptx", part: PRESENTATION });
   }
 }
 
-/** Scan one already-inflated slide XML part. */
-function scanSlide(item: InflatedSlide, collector: ReviewCollector): void {
-  const loc = { format: "pptx" as const, part: item.part, slide: item.slide };
-  if (HIDDEN_SLIDE.test(item.xml)) {
-    collector.add("hidden_slide", item.part, loc);
-  }
-  const pics = countMatches(item.xml, /<p:pic(?=[\s/>])/g);
-  if (pics > 0) {
-    const severity = HAS_SLIDE_TEXT.test(item.xml) ? "warn" : "high";
-    collector.add("slide_image", item.part, loc, { count: pics, severity });
-  }
+function countSlideCharts(xml: string): number {
   let charts = 0;
   for (const tag of ["p:graphicFrame", "a:graphicFrame"]) {
-    for (const frame of elements(item.xml, tag)) {
+    for (const frame of elements(xml, tag)) {
       if (CHART_OR_DIAGRAM_REF.test(frame.inner ?? "")) charts += 1;
     }
   }
+  return charts;
+}
+
+function scanSlide(item: InflatedSlide, collector: ReviewCollector): void {
+  const loc = { format: "pptx" as const, part: item.part, slide: item.slide };
+  if (HIDDEN_SLIDE.test(item.xml)) collector.add("hidden_slide", item.part, loc);
+  const pics = countMatches(item.xml, /<p:pic(?=[\s/>])/g);
+  if (pics > 0) collector.add("slide_image", item.part, loc, { count: pics, severity: HAS_SLIDE_TEXT.test(item.xml) ? "warn" : "high" });
+  const charts = countSlideCharts(item.xml);
   if (charts > 0) collector.add("chart_or_diagram", item.part, loc, { count: charts });
   const tables = countMatches(item.xml, /<a:tbl(?=[\s/>])/g);
   if (tables > 0) collector.add("table_on_slide", item.part, loc, { count: tables });
@@ -109,18 +116,12 @@ function scanSlide(item: InflatedSlide, collector: ReviewCollector): void {
 }
 
 /** Run all pptx review detectors. */
-export function scanPptxReview(
-  zip: Buffer,
-  entries: readonly ZipEntryMeta[],
-  slides: readonly InflatedSlide[],
-  collector: ReviewCollector,
-  reader: ReviewXmlReader,
-): void {
-  for (const slide of slides) scanSlide(slide, collector);
-  for (const entry of entries) {
+export function scanPptxReview(input: PptxReviewInput): void {
+  for (const slide of input.slides) scanSlide(slide, input.collector);
+  for (const entry of input.entries) {
     if (COMMENTS_PART.test(entry.name)) {
-      collector.add("comments_present", "package", { format: "pptx", part: entry.name });
+      input.collector.add("comments_present", "package", { format: "pptx", part: entry.name });
     }
   }
-  if (slides.length > 1) checkSlideOrder(zip, entries, collector, reader);
+  if (input.slides.length > 1) checkSlideOrder(input.zip, input.entries, input.collector, input.reader);
 }

@@ -11,7 +11,7 @@ import { runExtract } from "./extractCli.js";
 import { extractUsage } from "./cliArgs.js";
 import type { ExtractIo } from "./extractCli.js";
 import { feedbackMain } from "./feedbackSystem.js";
-import type { FeedbackProcess } from "./feedbackSystem.js";
+import { realProcess, type FeedbackProcess } from "./feedbackSystem.js";
 
 /** Package name and version, as read from package.json. */
 export interface CliPackage {
@@ -56,25 +56,36 @@ export function mainUsage(pkg: CliPackage): string {
  * @param update - HTTP client and time limit for check-update.
  * @param terminal - Terminal and CI facts for the help links.
  */
-export async function cliMain(
-  argv: readonly string[],
-  pkg: CliPackage,
-  io: ExtractIo,
-  proc: FeedbackProcess,
-  update: CheckUpdateOptions = {},
-  terminal: TerminalProbe = processTerminalFacts,
-): Promise<number> {
-  const [command, ...rest] = argv;
-  const run = "npx " + pkg.name;
-  if (command === "feedback") return feedbackMain(rest, pkg, run, undefined, proc);
-  if (command === "check-update") return runCheckUpdate(rest, pkg, io, { ...update, command: run });
-  if (command === "extract") return runExtract(rest, io, pkg.version, run, () => withStarLinks(extractUsage(run), argv, terminal));
-  if (command === "--version" || command === "-v") {
-    io.out(pkg.version + "\n");
-    return 0;
-  }
+/** Optional collaborators for {@link cliMain}. */
+export interface CliMainOptions {
+  readonly proc?: FeedbackProcess;
+  readonly update?: CheckUpdateOptions;
+  readonly terminal?: TerminalProbe;
+}
+
+function handleUnknownOrHelp(argv: readonly string[], pkg: CliPackage, io: ExtractIo, terminal: TerminalProbe): number {
+  const command = argv[0];
+  if (command === "--version" || command === "-v") { io.out(pkg.version + "\n"); return 0; }
   const help = command === undefined || command === "--help" || command === "-h";
   if (help) io.out(withStarLinks(mainUsage(pkg), argv, terminal));
   else io.err(mainUsage(pkg));
   return help ? 0 : 2;
+}
+
+/** Run the command-line interface and return its exit code. */
+export async function cliMain(
+  argv: readonly string[],
+  pkg: CliPackage,
+  io: ExtractIo,
+  options: CliMainOptions = {},
+): Promise<number> {
+  const proc = options.proc ?? realProcess();
+  const update = options.update ?? {};
+  const terminal = options.terminal ?? processTerminalFacts;
+  const [command, ...rest] = argv;
+  const run = "npx " + pkg.name;
+  if (command === "feedback") return feedbackMain(rest, { pkg, command: run }, proc);
+  if (command === "check-update") return runCheckUpdate(rest, pkg, io, { ...update, command: run });
+  if (command === "extract") return runExtract(rest, io, { version: pkg.version, command: run, helpText: () => withStarLinks(extractUsage(run), argv, terminal) });
+  return handleUnknownOrHelp(argv, pkg, io, terminal);
 }

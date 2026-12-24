@@ -11,8 +11,10 @@ import { resolveReviewLimits, ReviewCollector, UNREADABLE_SUMMARY } from "./revi
 import { scanDocxReview } from "./reviewDocx.js";
 import { scanPptxReview } from "./reviewPptx.js";
 import type { InflatedSlide } from "./reviewPptx.js";
+export type { InflatedSlide };
 import { scanXlsxReview } from "./reviewXlsx.js";
 import type { InflatedSheet } from "./reviewXlsx.js";
+export type { InflatedSheet };
 import type { ReviewLimits, ReviewReport } from "./reviewTypes.js";
 import type { Extraction, OoxmlFormat } from "./types.js";
 import type { WorkbookSheet } from "./workbook.js";
@@ -37,37 +39,22 @@ export interface ReviewContext {
 }
 
 /** Record package-level flags derived from Extraction diagnostics. */
+function recordSkippedEntry(skipped: { name: string; reason: string }, collector: ReviewCollector): void {
+  if (skipped.reason === "duplicate") {
+    collector.add("duplicate_part", "package", { format: "package", part: skipped.name });
+    return;
+  }
+  const action = skipped.reason === "size-limit" || skipped.reason === "compression-ratio" ? "increase_budget" : "human_review";
+  collector.add("part_skipped", "package", { format: "package", part: skipped.name }, { suggestedAction: action });
+}
+
 function recordExtractionDiagnostics(extraction: Extraction, collector: ReviewCollector): void {
   if (extraction.emptyReason !== undefined) {
-    collector.add(
-      "input_unreadable",
-      "package",
-      { format: "package" },
-      { summary: UNREADABLE_SUMMARY[extraction.emptyReason] },
-    );
+    collector.add("input_unreadable", "package", { format: "package" }, { summary: UNREADABLE_SUMMARY[extraction.emptyReason] });
   }
-  for (const skipped of extraction.skippedEntries) {
-    if (skipped.reason === "duplicate") {
-      collector.add("duplicate_part", "package", { format: "package", part: skipped.name });
-    } else {
-      const action =
-        skipped.reason === "size-limit" || skipped.reason === "compression-ratio"
-          ? "increase_budget"
-          : "human_review";
-      collector.add(
-        "part_skipped",
-        "package",
-        { format: "package", part: skipped.name },
-        { suggestedAction: action },
-      );
-    }
-  }
-  if (extraction.entryLimitReached) {
-    collector.add("entry_limit_reached", "package", { format: "package" });
-  }
-  if (extraction.truncated) {
-    collector.add("output_truncated", "package", { format: "package" });
-  }
+  for (const skipped of extraction.skippedEntries) recordSkippedEntry(skipped, collector);
+  if (extraction.entryLimitReached) collector.add("entry_limit_reached", "package", { format: "package" });
+  if (extraction.truncated) collector.add("output_truncated", "package", { format: "package" });
 }
 
 /** Scan ZIP directory entries for embedded images and embedded OLE objects; return media stats. */
@@ -90,22 +77,41 @@ function scanPackageMedia(
 }
 
 /** Run the format-specific review pass when the archive was readable. */
-function scanFormatReview(
-  zip: Buffer,
-  context: ReviewContext,
-  collector: ReviewCollector,
-  reader: ReviewXmlReader,
-  maxSamples: number,
-): boolean {
+interface FormatScanInput {
+  readonly zip: Buffer;
+  readonly context: ReviewContext;
+  readonly collector: ReviewCollector;
+  readonly reader: ReviewXmlReader;
+  readonly maxSamples: number;
+}
+
+function scanFormatReview({ zip, context, collector, reader, maxSamples }: FormatScanInput): boolean {
   if (context.format === "docx") {
-    return scanDocxReview(zip, context.entries, context.documentXml, collector, reader);
+    return scanDocxReview({ zip, entries: context.entries, documentXml: context.documentXml, collector, reader });
   }
   if (context.format === "xlsx") {
-    scanXlsxReview(context.entries, context.workbookSheets, context.inflatedSheets, collector, maxSamples);
+    scanXlsxReview({ entries: context.entries, sheets: context.workbookSheets, inflatedSheets: context.inflatedSheets, collector, maxSamples });
     return false;
   }
-  scanPptxReview(zip, context.entries, context.inflatedSlides, collector, reader);
+  scanPptxReview({ zip, entries: context.entries, slides: context.inflatedSlides, collector, reader });
   return false;
+}
+
+/** Build the deterministic ReviewReport for a completed extraction. */
+const BYTES_PER_KIB = 1024;
+
+function checkLowTextForSize(
+  extraction: Extraction,
+  inputBytes: number,
+  stats: { textChars: number; mediaCount: number },
+  collector: ReviewCollector,
+): void {
+  if (extraction.emptyReason !== undefined) return;
+  const isLargeLowText = inputBytes >= LOW_TEXT_MIN_BYTES && stats.textChars * BYTES_PER_KIB < LOW_TEXT_CHARS_PER_KIB * inputBytes;
+  if (isLargeLowText || (stats.textChars === 0 && stats.mediaCount > 0)) {
+    collector.add("low_text_for_size", "package", { format: "package" });
+    collector.promoteSeverity("embedded_image", "high");
+  }
 }
 
 /** Build the deterministic ReviewReport for a completed extraction. */
@@ -122,18 +128,12 @@ export function buildReviewReport(
   const { mediaCount, mediaBytes } = scanPackageMedia(context.entries, collector);
 
   const textChars = extraction.text.length;
-  const isLargeLowText =
-    context.inputBytes >= LOW_TEXT_MIN_BYTES && textChars * 1024 < LOW_TEXT_CHARS_PER_KIB * context.inputBytes;
-  const isEmptyWithMedia = textChars === 0 && mediaCount > 0;
-  if (extraction.emptyReason === undefined && (isLargeLowText || isEmptyWithMedia)) {
-    collector.add("low_text_for_size", "package", { format: "package" });
-    collector.promoteSeverity("embedded_image", "high");
-  }
+  checkLowTextForSize(extraction, context.inputBytes, { textChars, mediaCount }, collector);
 
   const hasUnreadTextParts =
     extraction.emptyReason === undefined &&
     context.zip !== null &&
-    scanFormatReview(context.zip, context, collector, reader, limits.maxSamplesPerFlag);
+    scanFormatReview({ zip: context.zip, context, collector, reader, maxSamples: limits.maxSamplesPerFlag });
 
   if (extraction.text === "" && extraction.emptyReason === undefined && hasUnreadTextParts) {
     collector.add("empty_text_unread_parts", "package", { format: "package" });

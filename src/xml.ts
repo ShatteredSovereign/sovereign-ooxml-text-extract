@@ -57,6 +57,21 @@ function stringOf(units: Uint16Array, length: number): string {
  * it can join them, which for a part made of references (a 15 KB file can inflate to
  * 15.5 MiB of `&amp;`) needs about 50 times the part's size in memory.
  */
+function copyChars(units: Uint16Array, length: number, text: string, range: readonly [number, number]): number {
+  let len = length;
+  for (let i = range[0]; i < range[1]; i++) units[len++] = text.charCodeAt(i);
+  return len;
+}
+
+function decodeRefAt(text: string, at: number, units: Uint16Array, length: number): { length: number; cursor: number } {
+  REFERENCE.lastIndex = at;
+  const match = REFERENCE.exec(text);
+  const decoded = match === null ? null : referenceValue(match);
+  if (match === null || decoded === null) { units[length] = 0x26; return { length: length + 1, cursor: at + 1 }; }
+  return { length: copyChars(units, length, decoded, [0, decoded.length]), cursor: at + match[0].length };
+}
+
+/** Decode XML named and numeric character references in a single linear pass. */
 export function decodeEntities(text: string): string {
   let at = text.indexOf("&");
   if (at === -1) return text;
@@ -64,22 +79,13 @@ export function decodeEntities(text: string): string {
   let length = 0;
   let cursor = 0;
   while (at !== -1) {
-    while (cursor < at) units[length++] = text.charCodeAt(cursor++);
-    REFERENCE.lastIndex = at;
-    const match = REFERENCE.exec(text);
-    const decoded = match === null ? null : referenceValue(match);
-    if (match === null || decoded === null) {
-      // Not a reference: keep the ampersand and carry on from the next character.
-      units[length++] = 0x26;
-      cursor = at + 1;
-    } else {
-      for (let i = 0; i < decoded.length; i++) units[length++] = decoded.charCodeAt(i);
-      cursor = at + match[0].length;
-    }
+    length = copyChars(units, length, text, [cursor, at]);
+    const next = decodeRefAt(text, at, units, length);
+    length = next.length;
+    cursor = next.cursor;
     at = text.indexOf("&", cursor);
   }
-  while (cursor < text.length) units[length++] = text.charCodeAt(cursor++);
-  return stringOf(units, length);
+  return stringOf(units, copyChars(units, length, text, [cursor, text.length]));
 }
 
 /**
@@ -168,32 +174,35 @@ interface ElementSpan {
  * quadratic when an archive contains many start tags with no end tag, which a
  * small hostile file can use to block the event loop for minutes.
  */
+function stepElement(
+  xml: string,
+  bounds: { pos: number; nameEnd: number; tagEnd: number; close: string },
+  state: { closeMissing: boolean },
+  visit: (span: ElementSpan) => void,
+): number {
+  const { pos, nameEnd, tagEnd, close } = bounds;
+  if (xml[tagEnd - 1] === "/") {
+    visit({ start: pos, attrsStart: nameEnd, tagEnd, closeAt: -1, end: tagEnd + 1 });
+    return tagEnd + 1;
+  }
+  if (state.closeMissing) return tagEnd + 1;
+  const closeAt = xml.indexOf(close, tagEnd + 1);
+  if (closeAt === -1) { state.closeMissing = true; return tagEnd + 1; }
+  visit({ start: pos, attrsStart: nameEnd, tagEnd, closeAt, end: closeAt + close.length });
+  return closeAt + close.length;
+}
+
 function eachElement(xml: string, tag: string, visit: (span: ElementSpan) => void): void {
   const open = `<${tag}`;
   const close = `</${tag}>`;
-  // Once an end tag is missing, no later start tag can have one either; only
-  // self-closing elements can still match.
-  let closeMissing = false;
+  const state = { closeMissing: false };
   let pos = xml.indexOf(open);
   while (pos !== -1) {
     const nameEnd = pos + open.length;
     const tagEnd = endsTagName(xml[nameEnd]) ? xml.indexOf(">", nameEnd) : nameEnd;
     if (tagEnd === -1) break;
-    if (tagEnd > nameEnd || xml[nameEnd] === ">") {
-      if (xml[tagEnd - 1] === "/") {
-        visit({ start: pos, attrsStart: nameEnd, tagEnd, closeAt: -1, end: tagEnd + 1 });
-      } else if (!closeMissing) {
-        const closeAt = xml.indexOf(close, tagEnd + 1);
-        if (closeAt === -1) {
-          closeMissing = true;
-        } else {
-          visit({ start: pos, attrsStart: nameEnd, tagEnd, closeAt, end: closeAt + close.length });
-          pos = xml.indexOf(open, closeAt + close.length);
-          continue;
-        }
-      }
-    }
-    pos = xml.indexOf(open, tagEnd + 1);
+    const nextAt = tagEnd > nameEnd || xml[nameEnd] === ">" ? stepElement(xml, { pos, nameEnd, tagEnd, close }, state, visit) : tagEnd + 1;
+    pos = xml.indexOf(open, nextAt);
   }
 }
 

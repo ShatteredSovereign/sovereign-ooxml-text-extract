@@ -180,6 +180,19 @@ async function askRequired(flags: Flags, io: FeedbackIo, kind: FeedbackKind): Pr
 }
 
 /** Everything the user said, from flags and, when something required is missing, from questions. */
+function optionalFields(flags: Flags, extra: Partial<Record<"steps" | "expected" | "proposal" | "alternatives", string>>, errorText: string | undefined): Partial<FeedbackInput> {
+  const pick = (name: "steps" | "expected" | "proposal" | "alternatives"): string | undefined => nonEmpty(flags[name]) ?? nonEmpty(extra[name]);
+  const parts: Partial<Record<string, string | undefined>> = {
+    steps: pick("steps"),
+    expected: pick("expected"),
+    actual: nonEmpty(flags.actual),
+    proposal: pick("proposal"),
+    alternatives: pick("alternatives"),
+    error: errorText,
+  };
+  return Object.fromEntries(Object.entries(parts).filter(([, value]) => value !== undefined));
+}
+
 async function collect(flags: Flags, io: FeedbackIo, runtime: FeedbackRuntime): Promise<Outcome<FeedbackInput>> {
   const kind = await resolveKind(flags, io);
   if ("problem" in kind) return kind;
@@ -190,17 +203,7 @@ async function collect(flags: Flags, io: FeedbackIo, runtime: FeedbackRuntime): 
   const required = await askRequired(flags, io, kind.value);
   if ("problem" in required) return required;
   const extra = guided ? await askOptional(io, kind.value, flags) : {};
-  const pick = (name: "steps" | "expected" | "proposal" | "alternatives"): string | undefined => nonEmpty(flags[name]) ?? nonEmpty(extra[name]);
-  const parts: Partial<Record<string, string | undefined>> = {
-    steps: pick("steps"),
-    expected: pick("expected"),
-    actual: nonEmpty(flags.actual),
-    proposal: pick("proposal"),
-    alternatives: pick("alternatives"),
-    error: error.value,
-  };
-  const optional = Object.fromEntries(Object.entries(parts).filter(([, value]) => value !== undefined));
-  return { value: { kind: kind.value, title: required.value[0], description: required.value[1], ...optional } };
+  return { value: { kind: kind.value, title: required.value[0], description: required.value[1], ...optionalFields(flags, extra, error.value) } };
 }
 
 /** The text shown to the user: the full redacted report. */
@@ -211,7 +214,15 @@ function preview(report: FeedbackReport, link: FeedbackLink): string {
 }
 
 /** Offer to create the issue with the gh tool. Returns a message when it did not happen. */
-async function createWithGh(report: FeedbackReport, link: FeedbackLink, flags: Flags, io: FeedbackIo, runtime: FeedbackRuntime): Promise<string> {
+interface GhCreateInput {
+  readonly report: FeedbackReport;
+  readonly link: FeedbackLink;
+  readonly flags: Flags;
+  readonly io: FeedbackIo;
+  readonly runtime: FeedbackRuntime;
+}
+
+async function createWithGh({ report, link, flags, io, runtime }: GhCreateInput): Promise<string> {
   const auth = await runtime.runGh(["auth", "status"]);
   if (auth.code !== 0) return "gh is not installed or not signed in (gh auth login), so no issue was created.";
   const confirmed =
@@ -251,7 +262,7 @@ async function deliver(report: FeedbackReport, flags: Flags, io: FeedbackIo, run
   if (link.truncated) io.out("The link is too long for GitHub, so it carries shortened sections. The text above is complete; paste it into the issue if needed.\n");
   io.out("Review it and submit it from your own GitHub account:\n" + link.url + "\n");
   if (flags.gh === true) {
-    io.out((await createWithGh(report, link, flags, io, runtime)) + "\n");
+    io.out((await createWithGh({ report, link, flags, io, runtime })) + "\n");
   } else if (flags["no-open"] !== true) {
     io.out((await runtime.openUrl(link.url)) ? "Opened in your browser.\n" : "Could not open a browser; use the link above.\n");
   }

@@ -15,14 +15,10 @@ import type {
   OoxmlFormat,
   SkippedEntry,
 } from "./types.js";
-import { decodeXml } from "./encoding.js";
 import { containerProblem, toBuffer } from "./input.js";
-import { withUsualPrefix } from "./namespaces.js";
+import { preparePartXml } from "./namespaces.js";
 import { buildReviewReport } from "./review.js";
-import type { InflatedSlide } from "./reviewPptx.js";
-import type { InflatedSheet } from "./reviewXlsx.js";
-import { dropAlternateFallbacks } from "./wordml.js";
-import { stripComments } from "./xml.js";
+import type { InflatedSheet, InflatedSlide } from "./review.js";
 import { workbookSheets } from "./workbook.js";
 import type { WorkbookSheet } from "./workbook.js";
 import { listEntries, readEntry } from "./zip.js";
@@ -102,88 +98,77 @@ interface PartsRead {
 }
 
 /** Record an inflated part for the optional review pass without re-inflating it later. */
-function captureForReview(
-  captured: CapturedReview,
-  format: OoxmlFormat,
-  part: Part,
-  xml: string,
-  paddingCapped: boolean,
-): void {
-  if (format === "docx") {
-    captured.documentXml = xml;
-  } else if (format === "xlsx") {
-    captured.inflatedSheets.push({ part: part.entry.name, xml, paddingCapped });
-  } else if (part.kind.order[1] === 0) {
-    captured.inflatedSlides.push({ part: part.entry.name, slide: part.kind.order[0], xml });
-  }
+interface PartsState {
+  readonly format: OoxmlFormat;
+  readonly maxEntries: number;
+  readonly maxXmlBytes: number;
+  readonly maxCompressionRatio: number | undefined;
+  readonly collectReview: boolean;
+  readonly skippedEntries: SkippedEntry[];
+  readonly chunks: string[];
+  readonly captured: CapturedReview;
+  readonly seen: Set<string>;
+  shared: string[];
+  used: number;
+  read: number;
 }
 
-/** Convert one text part to text, recording skips and optional review artifacts. */
-function extractTextPart(
-  part: Part,
-  xml: string,
-  shared: readonly string[],
-  format: OoxmlFormat,
-  maxXmlBytes: number,
-  collectReview: boolean,
-  chunks: string[],
-  skippedEntries: SkippedEntry[],
-  captured: CapturedReview,
-): void {
+function captureForReview(state: PartsState, part: Part, xml: string, paddingCapped: boolean): void {
+  if (state.format === "docx") state.captured.documentXml = xml;
+  else if (state.format === "xlsx") state.captured.inflatedSheets.push({ part: part.entry.name, xml, paddingCapped });
+  else if (part.kind.order[1] === 0) state.captured.inflatedSlides.push({ part: part.entry.name, slide: part.kind.order[0], xml });
+}
+
+function extractTextPart(state: PartsState, part: Part, xml: string): void {
   let paddingCapped = false;
-  const onCap = collectReview && format === "xlsx" ? (): void => { paddingCapped = true; } : undefined;
+  const onCap = state.collectReview && state.format === "xlsx" ? (): void => { paddingCapped = true; } : undefined;
   const kind = part.kind as Extract<PartKind, { kind: "text" }>;
-  const text = kind.toText(xml, shared, TEXT_PER_XML_BYTE * maxXmlBytes, onCap);
-  if (text === null) skippedEntries.push({ name: part.entry.name, reason: "size-limit" });
-  else chunks.push(text);
-  if (collectReview) captureForReview(captured, format, part, xml, paddingCapped);
+  const text = kind.toText(xml, state.shared, TEXT_PER_XML_BYTE * state.maxXmlBytes, onCap);
+  if (text === null) state.skippedEntries.push({ name: part.entry.name, reason: "size-limit" });
+  else state.chunks.push(text);
+  if (state.collectReview) captureForReview(state, part, xml, paddingCapped);
+}
+
+function processOnePart(zip: Buffer, part: Part, state: PartsState): void {
+  const { entry, kind } = part;
+  if (state.seen.has(entry.name)) { state.skippedEntries.push({ name: entry.name, reason: "duplicate" }); return; }
+  const result = readEntry(zip, entry, state.maxXmlBytes - state.used, state.maxCompressionRatio);
+  if ("skipped" in result) { state.skippedEntries.push({ name: entry.name, reason: result.skipped }); return; }
+  state.seen.add(entry.name);
+  state.read += 1;
+  state.used += result.data.length;
+  const xml = preparePartXml(result.data, state.format);
+  if (xml === null) { state.skippedEntries.push({ name: entry.name, reason: "unsupported-encoding" }); return; }
+  if (kind.kind === "shared-strings") state.shared = sharedStringTable(xml);
+  else extractTextPart(state, part, xml);
 }
 
 /** Read the selected parts in order, within the entry and byte limits, recording skips. */
 function readParts(zip: Buffer, parts: readonly Part[], format: OoxmlFormat, limits: Partial<ExtractOptions>): PartsRead {
-  const maxEntries = limits.maxEntries ?? DEFAULT_MAX_ENTRIES;
-  const maxXmlBytes = limits.maxXmlBytes ?? DEFAULT_MAX_XML_BYTES;
-  const collectReview = limits.review === true;
-  const skippedEntries: SkippedEntry[] = [];
-  const chunks: string[] = [];
-  const captured: CapturedReview = { documentXml: null, inflatedSheets: [], inflatedSlides: [] };
-  let shared: string[] = [];
-  let used = 0;
-  let read = 0;
-
-  const seen = new Set<string>();
+  const state: PartsState = {
+    format,
+    maxEntries: limits.maxEntries ?? DEFAULT_MAX_ENTRIES,
+    maxXmlBytes: limits.maxXmlBytes ?? DEFAULT_MAX_XML_BYTES,
+    maxCompressionRatio: limits.maxCompressionRatio,
+    collectReview: limits.review === true,
+    skippedEntries: [],
+    chunks: [],
+    captured: { documentXml: null, inflatedSheets: [], inflatedSlides: [] },
+    seen: new Set<string>(),
+    shared: [],
+    used: 0,
+    read: 0,
+  };
   for (const part of parts) {
-    const { entry, kind } = part;
-    if (read >= maxEntries) break;
-    // A part listed twice is read once, from its first copy; later copies are reported, not concatenated. A copy that could not be read does not count, so a readable later copy is still used.
-    if (seen.has(entry.name)) {
-      skippedEntries.push({ name: entry.name, reason: "duplicate" });
-      continue;
-    }
-    const result = readEntry(zip, entry, maxXmlBytes - used, limits.maxCompressionRatio);
-    if ("skipped" in result) {
-      skippedEntries.push({ name: entry.name, reason: result.skipped });
-      continue;
-    }
-    seen.add(entry.name);
-    read += 1;
-    used += result.data.length;
-    const decoded = decodeXml(result.data);
-    if (decoded === null) {
-      skippedEntries.push({ name: entry.name, reason: "unsupported-encoding" });
-      continue;
-    }
-    const xml = dropAlternateFallbacks(withUsualPrefix(stripComments(decoded), format));
-    if (kind.kind === "shared-strings") shared = sharedStringTable(xml);
-    else extractTextPart(part, xml, shared, format, maxXmlBytes, collectReview, chunks, skippedEntries, captured);
+    if (state.read >= state.maxEntries) break;
+    processOnePart(zip, part, state);
   }
-
   return {
-    chunks,
-    read,
-    skippedEntries,
-    stoppedEarly: read >= maxEntries && parts.length > read + skippedEntries.length,
-    captured,
+    chunks: state.chunks,
+    read: state.read,
+    skippedEntries: state.skippedEntries,
+    stoppedEarly: state.read >= state.maxEntries && parts.length > state.read + state.skippedEntries.length,
+    captured: state.captured,
   };
 }
 

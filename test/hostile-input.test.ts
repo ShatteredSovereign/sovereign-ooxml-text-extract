@@ -135,7 +135,10 @@ describe("deeply nested XML", () => {
 
   it("handles 100,000 nested unclosed elements in linear time", () => {
     const build = (depth: number): Uint8Array => buildZip([{ name: "word/document.xml", content: "<w:p>".repeat(depth), method: 8 }]);
-    expectLinear(build, 100_000, (zip) => extractOoxml(zip, "docx"), () => undefined);
+    let resultText = "";
+    expectLinear(build, 100_000, (zip) => (resultText = extractOoxml(zip, "docx").text), () => {
+      expect(resultText).toBe("");
+    });
   });
 });
 

@@ -40,6 +40,9 @@ export type ExtractRequest =
     };
 
 /** Help text for the extract command. */
+const BYTES_PER_MIB = 1024 * 1024;
+
+/** Usage text for the `extract` subcommand. */
 export function extractUsage(command: string): string {
   return (
     "Usage: " + command + " extract <file> [--json] [--format docx|xlsx|pptx] [--review] [--fail-on-review[=review_required|review_recommended]]\n\n" +
@@ -55,7 +58,7 @@ export function extractUsage(command: string): string {
     "  -h, --help                     Show this help.\n" +
     "  -v, --version                  Show the version.\n\n" +
     "Exit codes: 0 done, 1 the file could not be read or holds no readable document, 2 wrong usage, 3 review threshold hit.\n" +
-    "Files over " + String(MAX_INPUT_BYTES / (1024 * 1024)) + " MiB are refused.\n"
+    "Files over " + String(MAX_INPUT_BYTES / BYTES_PER_MIB) + " MiB are refused.\n"
   );
 }
 
@@ -116,15 +119,15 @@ export function parseExtractArgs(argv: readonly string[]): ExtractRequest {
 }
 
 /** Validate `--format` and `--fail-on-review` and build the final extract request. */
-function buildExtractRequest(file: string, values: ReturnType<typeof parseArgs>["values"]): ExtractRequest {
-  const named = values["format"];
-  if (named !== undefined && !FORMATS.includes(named as string)) {
-    return { kind: "error", message: "--format must be docx, xlsx or pptx." };
-  }
+function resolveExtractFormat(file: string, named: unknown): OoxmlFormat | { error: string } {
+  if (named !== undefined && !FORMATS.includes(named as string)) return { error: "--format must be docx, xlsx or pptx." };
   const format = named === undefined ? formatFromName(file) : (named as OoxmlFormat);
-  if (format === undefined) {
-    return { kind: "error", message: "Cannot tell the format from the file name. Use --format docx, xlsx or pptx." };
-  }
+  return format === undefined ? { error: "Cannot tell the format from the file name. Use --format docx, xlsx or pptx." } : format;
+}
+
+function buildExtractRequest(file: string, values: ReturnType<typeof parseArgs>["values"]): ExtractRequest {
+  const format = resolveExtractFormat(file, values["format"]);
+  if (typeof format !== "string") return { kind: "error", message: format.error };
   const failRaw = values["fail-on-review"];
   if (failRaw !== undefined && !FAIL_TIERS.includes(failRaw as FailOnReviewTier)) {
     return { kind: "error", message: "--fail-on-review must be review_required or review_recommended." };

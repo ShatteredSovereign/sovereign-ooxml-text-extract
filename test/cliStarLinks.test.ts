@@ -78,7 +78,7 @@ async function help(argv: string[], facts: TerminalFacts): Promise<{ code: numbe
   const out: string[] = [];
   const err: string[] = [];
   const terminal: TerminalProbe = () => facts;
-  const code = await cliMain(argv, pkg, { out: (x) => out.push(x), err: (x) => err.push(x) }, realProcess(), {}, terminal);
+  const code = await cliMain(argv, pkg, { out: (x) => out.push(x), err: (x) => err.push(x) }, { proc: realProcess(), terminal });
   return { code, out: out.join(""), err: err.join("") };
 }
 
@@ -124,7 +124,7 @@ describe("cliMain: help", () => {
 
   it("uses this process's terminal facts by default", async () => {
     const out: string[] = [];
-    expect(await cliMain(["--help"], pkg, { out: (x) => out.push(x), err: () => undefined }, realProcess())).toBe(0);
+    expect(await cliMain(["--help"], pkg, { out: (x) => out.push(x), err: () => undefined })).toBe(0);
     expect(out.join("")).toBe(showStarLinks(processTerminalFacts(["--help"])) ? LINKED_HELP : USAGE);
   });
 });
@@ -207,7 +207,7 @@ describe("feedbackMain decides from the process streams", () => {
     Object.assign(process.env, env);
     try {
       const proc = { stdin, stdout: out, stderr: err, platform: "linux", spawn: () => { throw new Error("no spawn"); } } as unknown as FeedbackProcess;
-      await feedbackMain(argv, { name: "sovereign-ooxml-text-extract", version: "0.3.0" }, "npx sovereign-ooxml-text-extract", undefined, proc);
+      await feedbackMain(argv, { pkg: { name: "sovereign-ooxml-text-extract", version: "0.3.0" }, command: "npx sovereign-ooxml-text-extract" }, proc);
     } finally {
       for (const [n, v] of saved) {
         if (v === undefined) Reflect.deleteProperty(process.env, n);

@@ -60,242 +60,59 @@ export const UNREADABLE_SUMMARY: Readonly<Record<EmptyReason, string>> = {
 };
 
 /** Constant metadata per flag code. Summaries are fixed English constants, never document text. */
-export const FLAG_CATALOG: Readonly<Record<ReviewFlagCode, CatalogEntry>> = {
-  input_unreadable: {
-    severity: "high",
-    category: "unreadable",
-    summary: "Input could not be read as an Office document.",
-    suggestedAction: "human_review",
-  },
-  part_skipped: {
-    severity: "high",
-    category: "unreadable",
-    summary: "One or more document parts were skipped during extraction.",
-    suggestedAction: "human_review",
-  },
-  duplicate_part: {
-    severity: "warn",
-    category: "unreadable",
-    summary: "Archive contains duplicate copies of a document part; only the first copy was read.",
-    suggestedAction: "human_review",
-  },
-  entry_limit_reached: {
-    severity: "high",
-    category: "truncation",
-    summary: "Extraction stopped because the part count exceeded maxEntries.",
-    suggestedAction: "increase_budget",
-  },
-  output_truncated: {
-    severity: "high",
-    category: "truncation",
-    summary: "Extracted text was cut short by maxOutputChars.",
-    suggestedAction: "increase_budget",
-  },
-  embedded_image: {
-    severity: "warn",
-    category: "unextracted-content",
-    summary: "Document contains embedded image media that is not extracted as text.",
-    suggestedAction: "vision_pass",
-  },
-  embedded_object: {
-    severity: "high",
-    category: "unextracted-content",
-    summary: "Document contains embedded OLE objects or nested files whose contents were not extracted.",
-    suggestedAction: "human_review",
-  },
-  low_text_for_size: {
-    severity: "high",
-    category: "anomaly",
-    summary: "Extracted text is unusually small relative to file size or media content, suggesting pasted scans.",
-    suggestedAction: "vision_pass",
-  },
-  empty_text_unread_parts: {
-    severity: "warn",
-    category: "unextracted-content",
-    summary: "Main document body has no text, while unread parts (such as headers, footers or footnotes) contain text.",
-    suggestedAction: "human_review",
-  },
-  review_scan_incomplete: {
-    severity: "warn",
-    category: "truncation",
-    summary: "Review scan reached maxReviewXmlBytes, so review flags may be incomplete.",
-    suggestedAction: "increase_budget",
-  },
-  tracked_insertions: {
-    severity: "info",
-    category: "revisions",
-    summary: "Document contains tracked insertions, which are included as accepted text.",
-    suggestedAction: "human_review",
-  },
-  tracked_deletions: {
-    severity: "info",
-    category: "revisions",
-    summary: "Document contains tracked deletions, which were omitted from extracted text.",
-    suggestedAction: "human_review",
-  },
-  tracked_change_unresolved: {
-    severity: "warn",
-    category: "revisions",
-    summary: "Document contains nested or unclosed tracked deletion markup whose text may have been included.",
-    suggestedAction: "human_review",
-  },
-  comments_present: {
-    severity: "info",
-    category: "revisions",
-    summary: "Document contains comments that are not included in extracted text.",
-    suggestedAction: "human_review",
-  },
-  footnotes_not_read: {
-    severity: "warn",
-    category: "unextracted-content",
-    summary: "Document contains footnotes with text that is not extracted.",
-    suggestedAction: "human_review",
-  },
-  endnotes_not_read: {
-    severity: "warn",
-    category: "unextracted-content",
-    summary: "Document contains endnotes with text that is not extracted.",
-    suggestedAction: "human_review",
-  },
-  headers_footers_not_read: {
-    severity: "info",
-    category: "unextracted-content",
-    summary: "Document contains headers or footers with text that is not extracted.",
-    suggestedAction: "none",
-  },
-  hidden_text: {
-    severity: "warn",
-    category: "hidden-content",
-    summary: "Document contains hidden text runs (w:vanish) that are included in extracted text.",
-    suggestedAction: "include_hidden",
-  },
-  alt_chunk: {
-    severity: "warn",
-    category: "unextracted-content",
-    summary: "Document contains imported altChunk content that is not extracted.",
-    suggestedAction: "human_review",
-  },
-  floating_content: {
-    severity: "info",
-    category: "unextracted-content",
-    summary: "Document contains drawings, pictures or embedded visual elements.",
-    suggestedAction: "vision_pass",
-  },
-  table_structure_flattened: {
-    severity: "info",
-    category: "structure",
-    summary: "Document contains tables whose cell paragraphs are flattened into lines.",
-    suggestedAction: "human_review",
-  },
-  content_controls: {
-    severity: "info",
-    category: "structure",
-    summary: "Document contains structured content controls whose wrapper metadata is not preserved.",
-    suggestedAction: "none",
-  },
-  hidden_sheet: {
-    severity: "warn",
-    category: "hidden-content",
-    summary: "Workbook contains a hidden worksheet whose text is included in extraction.",
-    suggestedAction: "include_hidden",
-  },
-  very_hidden_sheet: {
-    severity: "warn",
-    category: "hidden-content",
-    summary: "Workbook contains a veryHidden worksheet whose text is included in extraction.",
-    suggestedAction: "include_hidden",
-  },
-  hidden_rows: {
-    severity: "info",
-    category: "hidden-content",
-    summary: "Worksheet contains hidden rows whose text is included in extraction.",
-    suggestedAction: "include_hidden",
-  },
-  hidden_columns: {
-    severity: "info",
-    category: "hidden-content",
-    summary: "Worksheet contains hidden columns whose text is included in extraction.",
-    suggestedAction: "include_hidden",
-  },
-  formula_no_cached_value: {
-    severity: "warn",
-    category: "formula",
-    summary: "Worksheet contains formula cells with no cached value, emitted as blank fields.",
-    suggestedAction: "inspect_formulas",
-  },
-  formula_error_value: {
-    severity: "high",
-    category: "formula",
-    summary: "Worksheet contains cells with Excel formula error values.",
-    suggestedAction: "inspect_formulas",
-  },
-  external_workbook_link: {
-    severity: "warn",
-    category: "formula",
-    summary: "Workbook references external workbooks whose values cannot be verified locally.",
-    suggestedAction: "inspect_formulas",
-  },
-  merged_cells: {
-    severity: "info",
-    category: "structure",
-    summary: "Worksheet contains merged cell ranges where covered cells appear as empty fields.",
-    suggestedAction: "human_review",
-  },
-  chart_or_drawing: {
-    severity: "info",
-    category: "unextracted-content",
-    summary: "Workbook contains charts or drawings that are not extracted as text.",
-    suggestedAction: "vision_pass",
-  },
-  unread_sheet_kind: {
-    severity: "warn",
-    category: "unextracted-content",
-    summary: "Workbook contains chart, macro or dialog sheets that are not extracted.",
-    suggestedAction: "human_review",
-  },
-  sheet_text_padding_capped: {
-    severity: "info",
-    category: "structure",
-    summary: "Worksheet column-alignment padding reached its cap, so distant cells were packed together.",
-    suggestedAction: "human_review",
-  },
-  unlisted_sheet: {
-    severity: "info",
-    category: "structure",
-    summary: "Archive contains a worksheet part not listed in xl/workbook.xml.",
-    suggestedAction: "human_review",
-  },
-  slide_image: {
-    severity: "warn",
-    category: "unextracted-content",
-    summary: "Slide contains image elements whose visual content is not extracted as text.",
-    suggestedAction: "vision_pass",
-  },
-  chart_or_diagram: {
-    severity: "warn",
-    category: "unextracted-content",
-    summary: "Slide contains a chart or SmartArt diagram whose visual layout is not fully extracted.",
-    suggestedAction: "vision_pass",
-  },
-  table_on_slide: {
-    severity: "info",
-    category: "structure",
-    summary: "Slide contains a table whose cells are flattened into lines.",
-    suggestedAction: "none",
-  },
-  hidden_slide: {
-    severity: "info",
-    category: "hidden-content",
-    summary: "Presentation contains a hidden slide whose text is included in extraction.",
-    suggestedAction: "include_hidden",
-  },
-  slide_order_differs: {
-    severity: "info",
-    category: "structure",
-    summary: "Presentation slide order in ppt/presentation.xml differs from numeric slide file names.",
-    suggestedAction: "human_review",
-  },
-};
+const FLAG_ROWS: readonly string[] = [
+  "input_unreadable|high|unreadable|human_review|Input could not be read as an Office document.",
+  "part_skipped|high|unreadable|human_review|One or more document parts were skipped during extraction.",
+  "duplicate_part|warn|unreadable|human_review|Archive contains duplicate copies of a document part; only the first copy was read.",
+  "entry_limit_reached|high|truncation|increase_budget|Extraction stopped because the part count exceeded maxEntries.",
+  "output_truncated|high|truncation|increase_budget|Extracted text was cut short by maxOutputChars.",
+  "embedded_image|warn|unextracted-content|vision_pass|Document contains embedded image media that is not extracted as text.",
+  "embedded_object|high|unextracted-content|human_review|Document contains embedded OLE objects or nested files whose contents were not extracted.",
+  "low_text_for_size|high|anomaly|vision_pass|Extracted text is unusually small relative to file size or media content, suggesting pasted scans.",
+  "empty_text_unread_parts|warn|unextracted-content|human_review|Main document body has no text, while unread parts (such as headers, footers or footnotes) contain text.",
+  "review_scan_incomplete|warn|truncation|increase_budget|Review scan reached maxReviewXmlBytes, so review flags may be incomplete.",
+  "tracked_insertions|info|revisions|human_review|Document contains tracked insertions, which are included as accepted text.",
+  "tracked_deletions|info|revisions|human_review|Document contains tracked deletions, which were omitted from extracted text.",
+  "tracked_change_unresolved|warn|revisions|human_review|Document contains nested or unclosed tracked deletion markup whose text may have been included.",
+  "comments_present|info|revisions|human_review|Document contains comments that are not included in extracted text.",
+  "footnotes_not_read|warn|unextracted-content|human_review|Document contains footnotes with text that is not extracted.",
+  "endnotes_not_read|warn|unextracted-content|human_review|Document contains endnotes with text that is not extracted.",
+  "headers_footers_not_read|info|unextracted-content|none|Document contains headers or footers with text that is not extracted.",
+  "hidden_text|warn|hidden-content|include_hidden|Document contains hidden text runs (w:vanish) that are included in extracted text.",
+  "alt_chunk|warn|unextracted-content|human_review|Document contains imported altChunk content that is not extracted.",
+  "floating_content|info|unextracted-content|vision_pass|Document contains drawings, pictures or embedded visual elements.",
+  "table_structure_flattened|info|structure|human_review|Document contains tables whose cell paragraphs are flattened into lines.",
+  "content_controls|info|structure|none|Document contains structured content controls whose wrapper metadata is not preserved.",
+  "hidden_sheet|warn|hidden-content|include_hidden|Workbook contains a hidden worksheet whose text is included in extraction.",
+  "very_hidden_sheet|warn|hidden-content|include_hidden|Workbook contains a veryHidden worksheet whose text is included in extraction.",
+  "hidden_rows|info|hidden-content|include_hidden|Worksheet contains hidden rows whose text is included in extraction.",
+  "hidden_columns|info|hidden-content|include_hidden|Worksheet contains hidden columns whose text is included in extraction.",
+  "formula_no_cached_value|warn|formula|inspect_formulas|Worksheet contains formula cells with no cached value, emitted as blank fields.",
+  "formula_error_value|high|formula|inspect_formulas|Worksheet contains cells with Excel formula error values.",
+  "external_workbook_link|warn|formula|inspect_formulas|Workbook references external workbooks whose values cannot be verified locally.",
+  "merged_cells|info|structure|human_review|Worksheet contains merged cell ranges where covered cells appear as empty fields.",
+  "chart_or_drawing|info|unextracted-content|vision_pass|Workbook contains charts or drawings that are not extracted as text.",
+  "unread_sheet_kind|warn|unextracted-content|human_review|Workbook contains chart, macro or dialog sheets that are not extracted.",
+  "sheet_text_padding_capped|info|structure|human_review|Worksheet column-alignment padding reached its cap, so distant cells were packed together.",
+  "unlisted_sheet|info|structure|human_review|Archive contains a worksheet part not listed in xl/workbook.xml.",
+  "slide_image|warn|unextracted-content|vision_pass|Slide contains image elements whose visual content is not extracted as text.",
+  "chart_or_diagram|warn|unextracted-content|vision_pass|Slide contains a chart or SmartArt diagram whose visual layout is not fully extracted.",
+  "table_on_slide|info|structure|none|Slide contains a table whose cells are flattened into lines.",
+  "hidden_slide|info|hidden-content|include_hidden|Presentation contains a hidden slide whose text is included in extraction.",
+  "slide_order_differs|info|structure|human_review|Presentation slide order in ppt/presentation.xml differs from numeric slide file names.",
+];
+
+function buildFlagCatalog(): Readonly<Record<ReviewFlagCode, CatalogEntry>> {
+  const out: Record<string, CatalogEntry> = {};
+  for (const row of FLAG_ROWS) {
+    const [code = "", severity = "warn", category = "anomaly", suggestedAction = "human_review", summary = ""] = row.split("|");
+    out[code] = { severity: severity as ReviewSeverity, category: category as ReviewCategory, suggestedAction: suggestedAction as SuggestedAction, summary };
+  }
+  return out as Readonly<Record<ReviewFlagCode, CatalogEntry>>;
+}
+
+/** Constant metadata per flag code. */
+export const FLAG_CATALOG: Readonly<Record<ReviewFlagCode, CatalogEntry>> = buildFlagCatalog();
 
 /** Clamp a caller-supplied non-negative integer limit, falling back to `fallback`. */
 function clampLimit(value: number | undefined, fallback: number): number {
@@ -347,10 +164,12 @@ function computeScore(flags: readonly ReviewFlag[]): number {
 
 /** Compute triage tier from all detected flags, score and scan completeness. */
 function computeTier(flags: readonly ReviewFlag[], score: number, scanIncomplete: boolean): ReviewTier {
-  if (scanIncomplete || score < 60 || flags.some((flag) => flag.severity === "high")) {
+  const REVIEW_REQUIRED_SCORE = 60;
+  const REVIEW_RECOMMENDED_SCORE = 90;
+  if (scanIncomplete || score < REVIEW_REQUIRED_SCORE || flags.some((flag) => flag.severity === "high")) {
     return "review_required";
   }
-  if (score < 90 || flags.some((flag) => flag.severity === "warn")) {
+  if (score < REVIEW_RECOMMENDED_SCORE || flags.some((flag) => flag.severity === "warn")) {
     return "review_recommended";
   }
   return "clean";

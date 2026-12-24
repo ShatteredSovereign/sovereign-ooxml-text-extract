@@ -32,7 +32,7 @@ function run(argv: string[]): { code: number; out: string; err: string } {
   const out: string[] = [];
   const err: string[] = [];
   const io: ExtractIo = { out: (t) => out.push(t), err: (t) => err.push(t) };
-  const code = runExtract(argv, io, "9.9.9", "tool");
+  const code = runExtract(argv, io, { version: "9.9.9", command: "tool" });
   return { code, out: out.join(""), err: err.join("") };
 }
 
@@ -342,7 +342,7 @@ describe("cliMain", () => {
   async function main(argv: string[]): Promise<{ code: number; out: string; err: string }> {
     const out: string[] = [];
     const err: string[] = [];
-    const code = await cliMain(argv, pkg, { out: (t) => out.push(t), err: (t) => err.push(t) }, proc);
+    const code = await cliMain(argv, pkg, { out: (t) => out.push(t), err: (t) => err.push(t) }, { proc });
     return { code, out: out.join(""), err: err.join("") };
   }
 

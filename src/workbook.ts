@@ -80,19 +80,23 @@ interface RawSheetEntry {
 }
 
 /** Raw `<sheet>` entries from `xl/workbook.xml`, in workbook order. */
+function parseSheetEntry(attrs: string, prefixes: ReadonlySet<string>): RawSheetEntry | undefined {
+  const id = sheetRelationshipId(attrs, prefixes);
+  if (id === undefined) return undefined;
+  const rawName = attribute(attrs, "name");
+  const name = rawName === undefined ? "" : decodeEntities(rawName);
+  const rawState = attribute(attrs, "state");
+  const state = rawState === "hidden" || rawState === "veryHidden" ? rawState : undefined;
+  return state === undefined ? { id, name } : { id, name, state };
+}
+
 function rawSheetEntries(workbook: string): RawSheetEntry[] {
   const prefixes = relationshipPrefixes(workbook);
   const items: RawSheetEntry[] = [];
   for (const match of workbook.matchAll(START_TAG)) {
     if (localName(match[1] as string) !== "sheet") continue;
-    const attrs = match[2] as string;
-    const id = sheetRelationshipId(attrs, prefixes);
-    if (id === undefined) continue;
-    const rawName = attribute(attrs, "name");
-    const name = rawName === undefined ? "" : decodeEntities(rawName);
-    const rawState = attribute(attrs, "state");
-    const state = rawState === "hidden" || rawState === "veryHidden" ? rawState : undefined;
-    items.push(state === undefined ? { id, name } : { id, name, state });
+    const entry = parseSheetEntry(match[2] as string, prefixes);
+    if (entry !== undefined) items.push(entry);
   }
   return items;
 }
@@ -102,39 +106,48 @@ function rawSheetEntries(workbook: string): RawSheetEntry[] {
  * leaves the package or is not a plain path. A target starting with `/` is from the package root;
  * otherwise it is relative to `xl/`. Some writers also put the `xl/` prefix on a relative target.
  */
-export function resolveWorkbookTarget(target: string): string | null {
-  let decoded = target;
+function safeDecodeUri(target: string): string {
   try {
-    decoded = decodeURIComponent(target);
+    return decodeURIComponent(target);
   } catch {
-    // Not valid percent-encoding: use the target as written.
+    return target; // Not valid percent-encoding: use the target as written.
   }
-  const path = decoded.replaceAll("\\", "/");
-  const segments = path.startsWith("/") ? [] : path.startsWith("xl/") ? [] : ["xl"];
+}
+
+function applyPathSegment(segments: string[], segment: string): boolean {
+  if (segment === "" || segment === ".") return true;
+  if (segment !== "..") { segments.push(segment); return true; }
+  if (segments.length === 0) return false;
+  segments.pop();
+  return true;
+}
+
+/** Resolve a workbook relationship Target to an archive-relative path, or `null` if invalid. */
+export function resolveWorkbookTarget(target: string): string | null {
+  const path = safeDecodeUri(target).replaceAll("\\", "/");
+  const segments = path.startsWith("/") || path.startsWith("xl/") ? [] : ["xl"];
   for (const segment of path.split("/")) {
-    if (segment === "" || segment === ".") continue;
-    if (segment === "..") {
-      if (segments.length === 0) return null;
-      segments.pop();
-    } else segments.push(segment);
+    if (!applyPathSegment(segments, segment)) return null;
   }
   return segments.length === 0 ? null : segments.join("/");
 }
 
 /** Map each relationship id to its internal target. The first relationship with an id wins. */
+function parseInternalRelationship(attrs: string): readonly [string, string] | undefined {
+  const written = attribute(attrs, "Id");
+  const target = attribute(attrs, "Target");
+  if (written === undefined || target === undefined) return undefined;
+  if ((attribute(attrs, "TargetMode") ?? "").trim().toLowerCase() === "external") return undefined;
+  const resolved = resolveWorkbookTarget(decodeEntities(target));
+  return resolved === null ? undefined : [decodeEntities(written), resolved];
+}
+
 function relationshipTargets(rels: string): Map<string, string> {
   const targets = new Map<string, string>();
   for (const match of rels.matchAll(START_TAG)) {
     if (localName(match[1] as string) !== "Relationship") continue;
-    const attrs = match[2] as string;
-    const written = attribute(attrs, "Id");
-    const id = written === undefined ? undefined : decodeEntities(written);
-    const target = attribute(attrs, "Target");
-    if (id === undefined || target === undefined || targets.has(id)) continue;
-    // An external relationship points outside the package (a URL or another file); it names no part.
-    if ((attribute(attrs, "TargetMode") ?? "").trim().toLowerCase() === "external") continue;
-    const resolved = resolveWorkbookTarget(decodeEntities(target));
-    if (resolved !== null) targets.set(id, resolved);
+    const pair = parseInternalRelationship(match[2] as string);
+    if (pair !== undefined && !targets.has(pair[0])) targets.set(pair[0], pair[1]);
   }
   return targets;
 }

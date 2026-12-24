@@ -63,12 +63,19 @@ const WORKSHEETS = "xl/worksheets/";
  * The number is the digits that end the file name. Scanned by hand: an archive entry name can be 64 KiB long,
  * and a regular expression over it that backtracks would be quadratic.
  */
+const ASCII_ZERO = 48;
+const ASCII_NINE = 57;
+
+function isAsciiDigit(code: number): boolean {
+  return code >= ASCII_ZERO && code <= ASCII_NINE;
+}
+
 function worksheetNumber(name: string): number | null {
   if (!name.startsWith(WORKSHEETS) || !name.endsWith(".xml")) return null;
   const base = name.slice(WORKSHEETS.length, -".xml".length);
   if (base === "" || base.includes("/")) return null;
   let digits = base.length;
-  while (digits > 0 && base.charCodeAt(digits - 1) >= 48 && base.charCodeAt(digits - 1) <= 57) digits -= 1;
+  while (digits > 0 && isAsciiDigit(base.charCodeAt(digits - 1))) digits -= 1;
   return digits === base.length ? 0 : Number(base.slice(digits));
 }
 
@@ -110,19 +117,23 @@ export function sharedStringTable(xml: string): string[] {
  * @param format - The document format.
  * @param name - The part's path inside the archive.
  */
-export function classifyPart(format: OoxmlFormat, name: string): PartKind | null {
-  if (format === "docx") {
-    return name === "word/document.xml" ? { kind: "text", order: [0, 0, name], toText: wordText } : null;
-  }
-  if (format === "xlsx") {
-    if (name === "xl/sharedStrings.xml") return { kind: "shared-strings", order: [0, 0, name] };
-    const sheet = worksheetNumber(name);
-    return sheet === null ? null : { kind: "text", order: [1, sheet, name], toText: sheetText };
-  }
+function classifyXlsxPart(name: string): PartKind | null {
+  if (name === "xl/sharedStrings.xml") return { kind: "shared-strings", order: [0, 0, name] };
+  const sheet = worksheetNumber(name);
+  return sheet === null ? null : { kind: "text", order: [1, sheet, name], toText: sheetText };
+}
+
+function classifyPptxPart(name: string): PartKind | null {
   const slide = numberIn(/^ppt\/slides\/slide(\d+)\.xml$/, name);
   if (slide !== null) return { kind: "text", order: [slide, 0, name], toText: slideText };
   const notes = numberIn(/^ppt\/notesSlides\/notesSlide(\d+)\.xml$/, name);
   return notes === null ? null : { kind: "text", order: [notes, 1, name], toText: slideText };
+}
+
+/** Describe how to read an archive part for a format, or `null` when it holds no extracted text. */
+export function classifyPart(format: OoxmlFormat, name: string): PartKind | null {
+  if (format === "docx") return name === "word/document.xml" ? { kind: "text", order: [0, 0, name], toText: wordText } : null;
+  return format === "xlsx" ? classifyXlsxPart(name) : classifyPptxPart(name);
 }
 
 /** Compare two parts by their `order` key. */

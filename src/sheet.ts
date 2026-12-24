@@ -56,19 +56,20 @@ function cellText(attributes: string, inner: string, shared: readonly string[]):
  * between them. A reference that does not move right (a repeat or out-of-order cell)
  * is placed after the previous cell instead.
  */
+function consumePadding(wanted: number, budget: Budget): number {
+  const extra = Math.min(wanted, budget.padding);
+  if (wanted > extra) budget.onPaddingCapped?.();
+  budget.padding -= extra;
+  return extra;
+}
+
 function rowText(cells: readonly XmlElement[], shared: readonly string[], budget: Budget): string | null {
   let line = "";
   let previous = -1;
   for (const cell of cells) {
     const column = Math.max(columnIndex(attribute(cell.attrs, "r")) ?? 0, previous + 1);
-    // Padding is capped so a hostile `r="XFD1"` on thousands of cells cannot multiply the output.
-    const wanted = column - previous - 1;
-    const extra = Math.min(wanted, budget.padding);
-    if (wanted > extra) budget.onPaddingCapped?.();
-    budget.padding -= extra;
+    const extra = consumePadding(column - previous - 1, budget);
     const piece = "\t".repeat(previous < 0 ? extra : extra + 1) + cellText(cell.attrs, cell.inner ?? "", shared);
-    // A shared string can be referenced by any number of cells, so a small part can stand for far more
-    // text than it holds. Stop before the text outgrows the budget (or the longest string JavaScript allows).
     budget.chars -= piece.length;
     if (budget.chars < 0) return null;
     line += piece;
@@ -94,6 +95,13 @@ function rowNumber(row: XmlElement): number | null {
  *   large string, so output is not bounded by the size of the XML.
  * @returns The text, or `null` when it would be longer than `maxChars`.
  */
+function advanceRowNumber(row: XmlElement, last: number | null, lines: string[]): number | null {
+  const num = rowNumber(row) ?? (last === null ? null : last + 1);
+  if (last !== null && num !== null && num > last + 1) lines.push("");
+  return num === null ? last : Math.max(num, last ?? 0);
+}
+
+/** Extract tab-separated worksheet text bounded by `maxChars`, or `null` if exceeded. */
 export function sheetText(
   xml: string,
   shared: readonly string[],
@@ -101,13 +109,12 @@ export function sheetText(
   onPaddingCapped?: () => void,
 ): string | null {
   const rows = elements(xml, "row");
+  const list = rows.length > 0 ? rows : [{ outer: xml, attrs: "", inner: xml }];
   const budget: Budget = { padding: Math.max(xml.length, MIN_PADDING), chars: maxChars, onPaddingCapped };
   const lines: string[] = [];
   let last: number | null = null;
-  for (const row of rows.length > 0 ? rows : [{ outer: xml, attrs: "", inner: xml }]) {
-    const number = rowNumber(row) ?? (last === null ? null : last + 1);
-    if (last !== null && number !== null && number > last + 1) lines.push("");
-    if (number !== null) last = Math.max(number, last ?? 0);
+  for (const row of list) {
+    last = advanceRowNumber(row, last, lines);
     const line = rowText(elements(row.inner ?? "", "c"), shared, budget);
     if (line === null) return null;
     lines.push(line);

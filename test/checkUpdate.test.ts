@@ -54,7 +54,7 @@ function order(a: string, b: string): number {
 
 describe("parseSemVer", () => {
   it.each(["0.0.0", "1.2.3", "1.2.3-alpha", "1.2.3-alpha.1", "1.2.3-0.3.7", "1.2.3-x.7.z.92", "1.2.3+build.5", "1.2.3-rc.1+build"])("accepts %s", (v) => {
-    expect(parseSemVer(v)).toBeDefined();
+    expect(parseSemVer(v)?.major).toMatch(/^[0-9]+$/);
   });
 
   it.each([
@@ -383,7 +383,7 @@ describe("cliMain dispatch", () => {
   async function main(argv: string[], fetcher: RegistryFetcher): Promise<{ code: number; out: string; err: string }> {
     const out: string[] = [];
     const err: string[] = [];
-    const code = await cliMain(argv, pkg, { out: (t) => out.push(t), err: (t) => err.push(t) }, proc, { fetcher });
+    const code = await cliMain(argv, pkg, { out: (t) => out.push(t), err: (t) => err.push(t) }, { proc, update: { fetcher } });
     return { code, out: out.join(""), err: err.join("") };
   }
 
