@@ -4,9 +4,9 @@
  * @packageDocumentation
  */
 
-import { runCheckUpdate } from "./checkUpdate.js";
+import { handleUpdateCommand } from "./updateCommand.js";
 import { processTerminalFacts, showStarLinks, STAR_LINKS_HELP, type TerminalFacts } from "./cliStarLinks.js";
-import type { CheckUpdateOptions } from "./checkUpdate.js";
+import type { UpdateCommandOptions } from "./updateCommand.js";
 import { runExtract } from "./extractCli.js";
 import { extractUsage } from "./cliArgs.js";
 import type { ExtractIo } from "./extractCli.js";
@@ -40,7 +40,8 @@ export function mainUsage(pkg: CliPackage): string {
     "Usage:\n" +
     "  " + run + " extract <file> [--json]    Print the text of a file (run with --help for options).\n" +
     "  " + run + " feedback                   Report a bug or request a feature (run with --help for options).\n" +
-    "  " + run + " check-update [--json]       Ask npm once whether a newer version is published (manual only).\n" +
+    "  " + run + " check-update [--apply] [--dry-run] [--json]  Check npm once (manual only).\n" +
+    "  " + run + " update [--dry-run] [--json]  Upgrade a global install (or print the exact command).\n" +
     "  " + run + " --version                  Show the version.\n" +
     "In code, see the README.\n"
   );
@@ -59,7 +60,7 @@ export function mainUsage(pkg: CliPackage): string {
 /** Optional collaborators for {@link cliMain}. */
 export interface CliMainOptions {
   readonly proc?: FeedbackProcess;
-  readonly update?: CheckUpdateOptions;
+  readonly update?: UpdateCommandOptions;
   readonly terminal?: TerminalProbe;
 }
 
@@ -85,7 +86,7 @@ export async function cliMain(
   const [command, ...rest] = argv;
   const run = "npx " + pkg.name;
   if (command === "feedback") return feedbackMain(rest, { pkg, command: run }, proc);
-  if (command === "check-update") return runCheckUpdate(rest, pkg, io, { ...update, command: run });
+  if (command === "check-update" || command === "update") return handleUpdateCommand(command, rest, { pkg, io, options: { ...update, command: run } });
   if (command === "extract") return runExtract(rest, io, { version: pkg.version, command: run, helpText: () => withStarLinks(extractUsage(run), argv, terminal) });
   return handleUnknownOrHelp(argv, pkg, io, terminal);
 }

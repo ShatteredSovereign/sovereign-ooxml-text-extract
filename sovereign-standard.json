@@ -1,7 +1,8 @@
 {
   "security": {
     "allowChildProcess": [
-      "src/feedbackSystem.ts"
+      "src/feedbackSystem.ts",
+      "src/selfUpdate.ts"
     ]
   },
   "quality": {
@@ -12,7 +13,8 @@
       "src/extractCli.ts",
       "src/feedbackBin.ts",
       "src/feedbackCli.ts",
-      "src/feedbackSystem.ts"
+      "src/feedbackSystem.ts",
+      "src/updateCommand.ts"
     ]
   }
 }
