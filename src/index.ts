@@ -37,3 +37,31 @@ export type {
   FeedbackUrlOptions,
   RedactOptions,
 } from "./feedback.js";
+
+export {
+  applyUpdate,
+  classifyInstallPath,
+  defaultCommandRunner,
+  detectInstallMode,
+  detectLocalPackageManager,
+  isGlobalInstall,
+  spawnTarget,
+  upgradeCommandFor,
+} from "./selfUpdate.js";
+export type {
+  ApplyUpdateOptions,
+  CommandRunner,
+  InstallDetectInput,
+  InstallMode,
+  PackageManager,
+  UpdateOutcome,
+} from "./selfUpdate.js";
+export {
+  BUILD_AGE_HINT_DAYS,
+  buildAgeDays,
+  buildAgeHintLine,
+  isAgeHintSuppressed,
+  parseIsoDateUtc,
+  TOOL_RELEASE_DATE,
+} from "./updateNotice.js";
+export type { BuildAgeHintInput } from "./updateNotice.js";
