@@ -102,4 +102,25 @@ describe("review red-team: hostile XML", () => {
     ]);
     expect(timed(() => extractOoxml(zip, "xlsx", { review: true }))).toBeLessThan(2000);
   });
+  it("leaves Object.prototype entity names untouched instead of crashing decodeEntities", () => {
+    const body = "<w:document><w:body><w:p><w:r><w:t>&constructor; &toString; &valueOf; &hasOwnProperty; &amp;</w:t></w:r></w:p></w:body></w:document>";
+    const zip = buildZip([{ name: "word/document.xml", content: body, method: 8 }]);
+    const text = extractOoxmlText(zip, "docx");
+    expect(text).toBe("&constructor; &toString; &valueOf; &hasOwnProperty; &");
+  });
+
+  it("ignores truncated central-directory entry names cleanly without corrupt output", () => {
+    // Minimal ZIP with EOCD pointing to a central-directory header whose nameLength extends past EOF.
+    const cd = Buffer.alloc(46 + 4);
+    cd.writeUInt32LE(0x02014b50, 0);
+    cd.writeUInt16LE(40, 28); // claims 40-byte name when only 4 bytes remain
+    const eocd = Buffer.alloc(22);
+    eocd.writeUInt32LE(0x06054b50, 0);
+    eocd.writeUInt16LE(1, 10);
+    eocd.writeUInt32LE(cd.length, 12);
+    eocd.writeUInt32LE(0, 16);
+    const malformed = Buffer.concat([cd, eocd]);
+    const res = extractOoxml(malformed, "docx");
+    expect(res.text).toBe("");
+  });
 });

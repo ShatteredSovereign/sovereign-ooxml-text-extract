@@ -8,13 +8,13 @@
  * @packageDocumentation
  */
 
-const NAMED_ENTITIES: Readonly<Record<string, string>> = {
-  amp: "&",
-  lt: "<",
-  gt: ">",
-  quot: '"',
-  apos: "'",
-};
+const NAMED_ENTITIES: ReadonlyMap<string, string> = new Map<string, string>([
+  ["amp", "&"],
+  ["lt", "<"],
+  ["gt", ">"],
+  ["quot", '"'],
+  ["apos", "'"],
+]);
 
 /** Convert a code point to a string, or `null` when it is not a valid code point. */
 function fromCodePoint(codePoint: number): string | null {
@@ -34,7 +34,7 @@ function referenceValue(match: RegExpExecArray): string | null {
   if (dec !== undefined) return fromCodePoint(Number.parseInt(dec, 10));
   if (hex !== undefined) return fromCodePoint(Number.parseInt(hex, 16));
   // The pattern guarantees `name` is set when neither number form matched.
-  return NAMED_ENTITIES[name as string] ?? null;
+  return NAMED_ENTITIES.get(name as string) ?? null;
 }
 
 /** The first `length` code units of `units` as a string. */
