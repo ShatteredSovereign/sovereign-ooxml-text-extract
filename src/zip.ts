@@ -17,6 +17,7 @@ const CENTRAL_SIGNATURE = 0x02014b50;
 const EOCD_SIGNATURE = 0x06054b50;
 const EOCD_MIN_SIZE = 22;
 const MAX_COMMENT = 65535;
+const MAX_LOCAL_HEADERS = 65535;
 const FLAG_ENCRYPTED = 0x0001;
 
 /** Where an entry's bytes live, as declared by the archive. */
@@ -76,6 +77,7 @@ function centralDirectoryEntries(zip: Buffer): ZipEntryMeta[] {
     const nameLength = zip.readUInt16LE(offset + 28);
     const extraLength = zip.readUInt16LE(offset + 30);
     const commentLength = zip.readUInt16LE(offset + 32);
+    if (offset + CENTRAL_HDR_BYTES + nameLength > zip.length) break;
     entries.push({
       name: zip.subarray(offset + CENTRAL_HDR_BYTES, offset + CENTRAL_HDR_BYTES + nameLength).toString("utf8"),
       method: zip.readUInt16LE(offset + 10),
@@ -93,7 +95,7 @@ function centralDirectoryEntries(zip: Buffer): ZipEntryMeta[] {
 function localHeaderEntries(zip: Buffer): ZipEntryMeta[] {
   const entries: ZipEntryMeta[] = [];
   let offset = 0;
-  while (offset + LOCAL_HDR_BYTES <= zip.length && zip.readUInt32LE(offset) === LOCAL_SIGNATURE) {
+  while (entries.length < MAX_LOCAL_HEADERS && offset + LOCAL_HDR_BYTES <= zip.length && zip.readUInt32LE(offset) === LOCAL_SIGNATURE) {
     const flags = zip.readUInt16LE(offset + 6);
     const compressedSize = zip.readUInt32LE(offset + 18);
     const nameLength = zip.readUInt16LE(offset + 26);

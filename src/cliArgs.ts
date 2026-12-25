@@ -10,14 +10,14 @@ import type { OoxmlFormat } from "./types.js";
 /** Largest input file the command reads, in bytes. */
 export const MAX_INPUT_BYTES = 256 * 1024 * 1024;
 
-const EXTENSIONS: Readonly<Record<string, OoxmlFormat>> = {
-  docx: "docx",
-  docm: "docx",
-  xlsx: "xlsx",
-  xlsm: "xlsx",
-  pptx: "pptx",
-  pptm: "pptx",
-};
+const EXTENSIONS: ReadonlyMap<string, OoxmlFormat> = new Map<string, OoxmlFormat>([
+  ["docx", "docx"],
+  ["docm", "docx"],
+  ["xlsx", "xlsx"],
+  ["xlsm", "xlsx"],
+  ["pptx", "pptx"],
+  ["pptm", "pptx"],
+]);
 
 const FORMATS: readonly string[] = ["docx", "xlsx", "pptx"];
 const FAIL_TIERS = ["review_required", "review_recommended"] as const;
@@ -66,7 +66,7 @@ export function extractUsage(command: string): string {
 function formatFromName(file: string): OoxmlFormat | undefined {
   const base = file.slice(Math.max(file.lastIndexOf("/"), file.lastIndexOf("\\")) + 1);
   const dot = base.lastIndexOf(".");
-  return dot <= 0 ? undefined : EXTENSIONS[base.slice(dot + 1).toLowerCase()];
+  return dot <= 0 ? undefined : EXTENSIONS.get(base.slice(dot + 1).toLowerCase());
 }
 
 /**
