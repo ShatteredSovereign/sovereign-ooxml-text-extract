@@ -39,7 +39,8 @@ export interface ExtractOptions {
 export interface ExtractTextOptions extends ExtractOptions {
   /**
    * Called once, before the text is returned, when the text is not the whole document:
-   * `maxOutputChars` cut it short, `maxEntries` left parts unread, or entries were skipped.
+   * `maxOutputChars` cut it short, `maxEntries` left parts unread, the central directory
+   * could not be walked completely, or entries were skipped.
    * It receives the same diagnostics `extractOoxml` returns, text included.
    */
   onIncomplete?: (extraction: Extraction) => void;
@@ -93,6 +94,13 @@ export interface Extraction {
   truncated: boolean;
   /** True when more matching parts existed than `maxEntries` allowed. */
   entryLimitReached: boolean;
+  /**
+   * True when the archive's end record named a central directory that could not be
+   * walked to the declared entry count and size. Entries read before the stop are
+   * still returned; later entries may be missing. Absent when the directory was
+   * complete or the archive had no end record.
+   */
+  directoryIncomplete?: boolean;
   /** Entries that matched but could not be read. */
   skippedEntries: SkippedEntry[];
   /**

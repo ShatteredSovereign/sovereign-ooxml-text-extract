@@ -95,6 +95,7 @@ export type ReviewFlagCode =
   | "part_skipped"
   | "duplicate_part"
   | "entry_limit_reached"
+  | "directory_incomplete"
   | "output_truncated"
   | "embedded_image"
   | "embedded_object"

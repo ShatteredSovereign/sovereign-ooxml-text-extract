@@ -35,7 +35,7 @@ const text = extractOoxmlText(await readFile("report.docx"), "docx");
 - Limits are counted while inflating, so a zip bomb is stopped before it expands past the budget.
 - Optional `review: true` adds a deterministic fidelity score and structural review flags.
 - Stored and deflate ZIP entries only; ZIP64, multi-disk and encrypted entries are not supported.
-- Output: plain text, or JSON (`text`, `truncated`, `entryLimitReached`, `skippedEntries`, `emptyReason`, and `review` with `--review`).
+- Output: plain text, or JSON (`text`, `truncated`, `entryLimitReached`, `directoryIncomplete`, `skippedEntries`, `emptyReason`, and `review` with `--review`).
 
 ## CLI flags and exit codes
 

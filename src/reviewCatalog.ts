@@ -65,6 +65,7 @@ const FLAG_ROWS: readonly string[] = [
   "part_skipped|high|unreadable|human_review|One or more document parts were skipped during extraction.",
   "duplicate_part|warn|unreadable|human_review|Archive contains duplicate copies of a document part; only the first copy was read.",
   "entry_limit_reached|high|truncation|increase_budget|Extraction stopped because the part count exceeded maxEntries.",
+  "directory_incomplete|high|truncation|human_review|The ZIP central directory could not be walked completely, so later entries may be missing.",
   "output_truncated|high|truncation|increase_budget|Extracted text was cut short by maxOutputChars.",
   "embedded_image|warn|unextracted-content|vision_pass|Document contains embedded image media that is not extracted as text.",
   "embedded_object|high|unextracted-content|human_review|Document contains embedded OLE objects or nested files whose contents were not extracted.",

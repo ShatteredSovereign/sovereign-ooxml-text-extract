@@ -125,6 +125,34 @@ describe("package-level review flags", () => {
     expect(wrong.flags[0]?.code).toBe("input_unreadable");
   });
 
+  it("flags a central directory that stops at a bad header", () => {
+    const zip = buildZip([
+      { name: "word/other.xml", content: "x" },
+      { name: "word/document.xml", content: "<w:p><w:r><w:t>kept?</w:t></w:r></w:p>" },
+    ]);
+    const first = zip.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]));
+    const second = zip.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]), first + 1);
+    zip.writeUInt32LE(0, second);
+    const review = extractOoxml(zip, "docx", { review: true }).review!;
+    expect(review.tier).toBe("review_required");
+    expect(review.flags.map((flag) => flag.code)).toContain("directory_incomplete");
+  });
+
+  it("does not stay clean when a bad later header leaves the first text part readable", () => {
+    const zip = buildZip([
+      { name: "word/document.xml", content: "<w:p><w:r><w:t>kept</w:t></w:r></w:p>" },
+      { name: "word/header1.xml", content: "<w:p><w:r><w:t>lost</w:t></w:r></w:p>" },
+    ]);
+    const first = zip.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]));
+    const second = zip.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]), first + 1);
+    zip.writeUInt32LE(0, second);
+    const result = extractOoxml(zip, "docx", { review: true });
+    expect(result.text).toBe("kept");
+    expect(result.directoryIncomplete).toBe(true);
+    expect(result.review?.tier).toBe("review_required");
+    expect(result.review?.flags.map((flag) => flag.code)).toContain("directory_incomplete");
+  });
+
   it("flags output_truncated, entry_limit_reached, part_skipped and duplicate_part", () => {
     const truncated = extractOoxml(
       buildZip([{ name: "word/document.xml", content: "<w:p><w:r><w:t>Hello world</w:t></w:r></w:p>" }]),

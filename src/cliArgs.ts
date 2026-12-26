@@ -49,7 +49,7 @@ export function extractUsage(command: string): string {
     "Prints the plain text of a .docx, .xlsx or .pptx file (also .docm, .xlsm, .pptm).\n" +
     "The format comes from the file extension unless --format names it.\n\n" +
     "  --json                         Print the full result as JSON: text, truncated, entryLimitReached,\n" +
-    "                                 skippedEntries, emptyReason (and review when --review is passed).\n" +
+    "                                 directoryIncomplete, skippedEntries, emptyReason (and review when --review is passed).\n" +
     "  --format <format>              Read the file as this format, whatever its extension.\n" +
     "  --review                       Compute deterministic fidelity score and review flags.\n" +
     "                                 With --json, adds review to JSON; otherwise prints a one-line summary to stderr.\n" +

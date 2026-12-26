@@ -54,6 +54,7 @@ function recordExtractionDiagnostics(extraction: Extraction, collector: ReviewCo
   }
   for (const skipped of extraction.skippedEntries) recordSkippedEntry(skipped, collector);
   if (extraction.entryLimitReached) collector.add("entry_limit_reached", "package", { format: "package" });
+  if (extraction.directoryIncomplete === true) collector.add("directory_incomplete", "package", { format: "package" });
   if (extraction.truncated) collector.add("output_truncated", "package", { format: "package" });
 }
 

@@ -38,6 +38,8 @@ describe("archive structure", () => {
     const second = zip.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]), first + 1);
     zip.writeUInt32LE(0, second); // corrupt the second central header
     expect(extractOoxmlText(zip, "docx")).toBe("");
+    expect(extractOoxml(zip, "docx")).toMatchObject({ text: "", directoryIncomplete: true });
+    expect(extractOoxml(zip, "docx")).not.toHaveProperty("emptyReason");
   });
 
   it("accepts a plain Uint8Array", () => {
