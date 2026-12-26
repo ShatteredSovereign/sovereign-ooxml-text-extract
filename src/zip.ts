@@ -19,6 +19,14 @@ const EOCD_MIN_SIZE = 22;
 const MAX_COMMENT = 65535;
 const MAX_LOCAL_HEADERS = 65535;
 const FLAG_ENCRYPTED = 0x0001;
+const ZIP64_U16_SENTINEL = 0xffff;
+const ZIP64_U32_SENTINEL = 0xffffffff;
+const EOCD_COUNT_OFF = 10;
+const EOCD_CD_SIZE_OFF = 12;
+const EOCD_CD_OFFSET_OFF = 16;
+const CENTRAL_NAME_LEN_OFF = 28;
+const CENTRAL_EXTRA_LEN_OFF = 30;
+const CENTRAL_COMMENT_LEN_OFF = 32;
 
 /** Where an entry's bytes live, as declared by the archive. */
 export interface ZipEntryMeta {
@@ -47,8 +55,8 @@ function findEndOfCentralDirectory(zip: Buffer): number {
 
 /**
  * Offset where a local entry's data starts, given the offset of its local header.
- * When the header lies outside the archive, returns an offset past the end so the
- * entry is rejected as unreadable.
+ * When the header is missing, truncated, or not a local header, returns an offset
+ * past the end so the entry is rejected as unreadable.
  */
 const LOCAL_HDR_BYTES = 30;
 const LOCAL_NAME_LEN_OFF = 26;
@@ -61,34 +69,93 @@ const CENTRAL_LOCAL_HDR_OFF = 42;
 
 function dataOffset(zip: Buffer, localOffset: number): number {
   if (localOffset + LOCAL_HDR_BYTES > zip.length) return zip.length + 1;
-  return localOffset + LOCAL_HDR_BYTES + zip.readUInt16LE(localOffset + LOCAL_NAME_LEN_OFF) + zip.readUInt16LE(localOffset + LOCAL_EXTRA_LEN_OFF);
+  if (zip.readUInt32LE(localOffset) !== LOCAL_SIGNATURE) return zip.length + 1;
+  const nameLength = zip.readUInt16LE(localOffset + LOCAL_NAME_LEN_OFF);
+  const extraLength = zip.readUInt16LE(localOffset + LOCAL_EXTRA_LEN_OFF);
+  const dataStart = localOffset + LOCAL_HDR_BYTES + nameLength + extraLength;
+  return dataStart > zip.length ? zip.length + 1 : dataStart;
 }
 
-/** Read entries from the central directory. Returns `[]` when there is none. */
-function centralDirectoryEntries(zip: Buffer): ZipEntryMeta[] {
-  const eocd = findEndOfCentralDirectory(zip);
-  if (eocd < 0) return [];
-  const count = zip.readUInt16LE(eocd + 10);
-  let offset = zip.readUInt32LE(eocd + 16);
-  const entries: ZipEntryMeta[] = [];
-  for (let n = 0; n < count && offset + CENTRAL_HDR_BYTES <= zip.length; n++) {
-    if (zip.readUInt32LE(offset) !== CENTRAL_SIGNATURE) break;
-    const flags = zip.readUInt16LE(offset + 8);
-    const nameLength = zip.readUInt16LE(offset + 28);
-    const extraLength = zip.readUInt16LE(offset + 30);
-    const commentLength = zip.readUInt16LE(offset + 32);
-    if (offset + CENTRAL_HDR_BYTES + nameLength > zip.length) break;
-    entries.push({
-      name: zip.subarray(offset + CENTRAL_HDR_BYTES, offset + CENTRAL_HDR_BYTES + nameLength).toString("utf8"),
-      method: zip.readUInt16LE(offset + 10),
-      compressedSize: zip.readUInt32LE(offset + CENTRAL_COMP_SIZE_OFF),
-      uncompressedSize: zip.readUInt32LE(offset + CENTRAL_UNCOMP_SIZE_OFF),
-      dataStart: dataOffset(zip, zip.readUInt32LE(offset + CENTRAL_LOCAL_HDR_OFF)),
-      encrypted: (flags & FLAG_ENCRYPTED) !== 0,
-    });
-    offset += CENTRAL_HDR_BYTES + nameLength + extraLength + commentLength;
+/** Inclusive-exclusive span of a usable central directory, or `undefined` when the EOCD cannot name one. */
+interface CentralDirectory {
+  readonly offset: number;
+  readonly end: number;
+  readonly count: number;
+}
+
+/**
+ * Read the EOCD central-directory span. ZIP64 sentinels, a directory that starts
+ * after the EOCD, and a size that runs past the EOCD are treated as unusable.
+ */
+function centralDirectory(zip: Buffer, eocd: number): CentralDirectory | undefined {
+  const count = zip.readUInt16LE(eocd + EOCD_COUNT_OFF);
+  const size = zip.readUInt32LE(eocd + EOCD_CD_SIZE_OFF);
+  const offset = zip.readUInt32LE(eocd + EOCD_CD_OFFSET_OFF);
+  if (count === ZIP64_U16_SENTINEL || size === ZIP64_U32_SENTINEL || offset === ZIP64_U32_SENTINEL) {
+    return undefined;
   }
-  return entries;
+  if (offset > eocd || size > eocd - offset) return undefined;
+  return { offset, end: offset + size, count };
+}
+
+/**
+ * Offset just past the central-directory record at `offset`, or `undefined` when
+ * the header, name, extra field or comment is truncated or leaves `cdEnd`.
+ */
+function centralRecordEnd(zip: Buffer, offset: number, cdEnd: number): number | undefined {
+  if (offset + CENTRAL_HDR_BYTES > cdEnd) return undefined;
+  if (zip.readUInt32LE(offset) !== CENTRAL_SIGNATURE) return undefined;
+  const nameLength = zip.readUInt16LE(offset + CENTRAL_NAME_LEN_OFF);
+  const extraLength = zip.readUInt16LE(offset + CENTRAL_EXTRA_LEN_OFF);
+  const commentLength = zip.readUInt16LE(offset + CENTRAL_COMMENT_LEN_OFF);
+  const end = offset + CENTRAL_HDR_BYTES + nameLength + extraLength + commentLength;
+  return end <= cdEnd ? end : undefined;
+}
+
+/** Decode one central-directory record whose full span has already been bounds-checked. */
+function readCentralEntry(zip: Buffer, offset: number): ZipEntryMeta {
+  const flags = zip.readUInt16LE(offset + 8);
+  const nameLength = zip.readUInt16LE(offset + CENTRAL_NAME_LEN_OFF);
+  return {
+    name: zip.subarray(offset + CENTRAL_HDR_BYTES, offset + CENTRAL_HDR_BYTES + nameLength).toString("utf8"),
+    method: zip.readUInt16LE(offset + 10),
+    compressedSize: zip.readUInt32LE(offset + CENTRAL_COMP_SIZE_OFF),
+    uncompressedSize: zip.readUInt32LE(offset + CENTRAL_UNCOMP_SIZE_OFF),
+    dataStart: dataOffset(zip, zip.readUInt32LE(offset + CENTRAL_LOCAL_HDR_OFF)),
+    encrypted: (flags & FLAG_ENCRYPTED) !== 0,
+  };
+}
+
+/** Entries listed from an archive, plus whether the central directory was fully walked. */
+export interface ZipDirectory {
+  /** Entries found in the central directory, or in local headers when that directory is absent. */
+  readonly entries: ZipEntryMeta[];
+  /**
+   * True when an end record named a central directory that could not be walked to the
+   * declared entry count and size. Entries already read are still returned.
+   */
+  readonly incomplete: boolean;
+}
+
+/**
+ * Read the central directory named by the end record.
+ * `undefined` means there is no end record. An unusable or truncated directory is incomplete.
+ */
+function readCentralDirectory(zip: Buffer): ZipDirectory | undefined {
+  const eocd = findEndOfCentralDirectory(zip);
+  if (eocd < 0) return undefined;
+  const directory = centralDirectory(zip, eocd);
+  if (directory === undefined) return { entries: [], incomplete: true };
+  const entries: ZipEntryMeta[] = [];
+  let offset = directory.offset;
+  for (let n = 0; n < directory.count; n++) {
+    const next = centralRecordEnd(zip, offset, directory.end);
+    if (next === undefined) break;
+    entries.push(readCentralEntry(zip, offset));
+    offset = next;
+  }
+  const incomplete = entries.length !== directory.count || offset !== directory.end;
+  return { entries, incomplete };
 }
 
 /** Read entries by walking local headers. Used when there is no central directory. */
@@ -117,11 +184,23 @@ function localHeaderEntries(zip: Buffer): ZipEntryMeta[] {
 
 /**
  * List the entries of a ZIP archive, preferring the central directory.
+ * When an end record is present but its directory cannot be walked completely,
+ * `incomplete` is true even if local headers recover some entries.
+ * Malformed or truncated archives yield fewer entries (possibly none), never an exception.
+ */
+export function listDirectory(zip: Buffer): ZipDirectory {
+  const central = readCentralDirectory(zip);
+  if (central === undefined) return { entries: localHeaderEntries(zip), incomplete: false };
+  if (central.entries.length > 0) return central;
+  return { entries: localHeaderEntries(zip), incomplete: central.incomplete };
+}
+
+/**
+ * List the entries of a ZIP archive, preferring the central directory.
  * Malformed or truncated archives yield fewer entries (possibly none), never an exception.
  */
 export function listEntries(zip: Buffer): ZipEntryMeta[] {
-  const central = centralDirectoryEntries(zip);
-  return central.length > 0 ? central : localHeaderEntries(zip);
+  return listDirectory(zip).entries;
 }
 
 /** Parts smaller than this are never judged by compression ratio: small parts are cheap either way. */

@@ -262,6 +262,31 @@ describe("runExtract", () => {
     expect(result.err).toContain("\\u001b[2Jevil.docx");
   });
 
+  it("warns when the central directory cannot be walked completely", () => {
+    const zip = buildZip([
+      { name: "word/other.xml", content: "x" },
+      { name: "word/document.xml", content: "<w:p><w:r><w:t>Hello</w:t></w:r></w:p>" },
+    ]);
+    const first = zip.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]));
+    const second = zip.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]), first + 1);
+    zip.writeUInt32LE(0, second);
+    const result = run([file("partial-dir.docx", zip)]);
+    expect(result.err).toContain("warning: the ZIP central directory could not be walked completely");
+  });
+
+  it("warns when a bad later header leaves the first text part readable", () => {
+    const zip = buildZip([
+      { name: "word/document.xml", content: "<w:p><w:r><w:t>Hello</w:t></w:r></w:p>" },
+      { name: "word/header1.xml", content: "<w:p><w:r><w:t>lost</w:t></w:r></w:p>" },
+    ]);
+    const first = zip.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]));
+    const second = zip.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]), first + 1);
+    zip.writeUInt32LE(0, second);
+    const result = run([file("partial-kept.docx", zip)]);
+    expect(result.out).toBe("Hello\n");
+    expect(result.err).toContain("warning: the ZIP central directory could not be walked completely");
+  });
+
   it("warns when the entry limit stops reading", () => {
     const slides = Array.from({ length: 1100 }, (_, i) => ({
       name: "ppt/slides/slide" + String(i + 1) + ".xml",

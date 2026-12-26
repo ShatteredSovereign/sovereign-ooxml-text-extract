@@ -201,7 +201,9 @@ describe("malformed and encrypted files", () => {
     expect(extractOoxmlText(copy.buffer as unknown as Uint8Array, "docx")).toBe("buffer");
     const prefixed = Buffer.concat([Buffer.from("MZ stub"), zip, Buffer.from("tail")]);
     // Offsets no longer point at the entries, but the end record shows it is a ZIP.
-    expect(extractOoxml(prefixed, "docx").emptyReason).toBe("no-text-parts");
+    // The stale directory cannot be walked, so the result is incomplete rather than "no text parts".
+    expect(extractOoxml(prefixed, "docx")).toMatchObject({ text: "", directoryIncomplete: true });
+    expect(extractOoxml(prefixed, "docx")).not.toHaveProperty("emptyReason");
   });
 
   it("accepts null options as no options", () => {

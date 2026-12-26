@@ -35,6 +35,8 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ### Fixed
 
+- ZIP reader: a central-directory record is used only when its header, name, extra field and comment all lie inside the directory span declared by the end record. Truncated extra or comment lengths, a directory size that stops before a later record, ZIP64 sentinel values, and a directory that runs past the end record no longer accept a partial or out-of-span entry. A local-header offset that does not point at a local header, or whose name and extra lengths leave the archive, is treated as unreadable.
+- ZIP reader: stopping at a bad or truncated central-directory header is no longer silent. `extractOoxml` sets `directoryIncomplete: true`, `extractOoxmlText` calls `onIncomplete`, the command line warns, and `review: true` reports `directory_incomplete` so a partly walked directory cannot read as `clean`. Entries read before the stop are still returned.
 - Feedback redaction: the home directory's trailing `/` and `\` characters are now trimmed by a linear scan instead of a `/[\\/]+$/` replace, which CodeQL flagged as polynomial (`js/polynomial-redos`). Results are unchanged.
 
 ## [0.3.0] - 2026-12-22

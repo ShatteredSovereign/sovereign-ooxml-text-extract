@@ -129,6 +129,9 @@ export function sanitize(text: string, home = homedir()): string {
 /** Describe an incomplete result on standard error, so a partial extraction is never silent. */
 function warnIncomplete(result: Extraction, io: ExtractIo): void {
   if (result.entryLimitReached) io.err("warning: stopped at the limit on the number of parts read\n");
+  if (result.directoryIncomplete === true) {
+    io.err("warning: the ZIP central directory could not be walked completely\n");
+  }
   for (const skipped of result.skippedEntries) {
     io.err("warning: skipped " + sanitize(skipped.name) + ": " + skipped.reason + "\n");
   }

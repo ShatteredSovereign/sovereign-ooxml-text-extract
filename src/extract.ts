@@ -21,7 +21,7 @@ import { buildReviewReport } from "./review.js";
 import type { InflatedSheet, InflatedSlide } from "./review.js";
 import { workbookSheets } from "./workbook.js";
 import type { WorkbookSheet } from "./workbook.js";
-import { listEntries, readEntry } from "./zip.js";
+import { listDirectory, readEntry } from "./zip.js";
 import type { ZipEntryMeta } from "./zip.js";
 
 // A deck of 500 slides with speaker notes is 1,000 parts. The XML byte budget, not this count,
@@ -207,18 +207,16 @@ export function extractOoxml(
   const problem = containerProblem(zip);
   if (problem !== null) return emptyWithOptionalReview(problem, format, zip.length, limits);
 
-  const entries = listEntries(zip);
+  const listing = listDirectory(zip);
+  const entries = listing.entries;
   const { parts, sheets } = selectParts(zip, entries, format);
   const { chunks, read, skippedEntries, stoppedEarly, captured } = readParts(zip, parts, format, limits);
   const { text, truncated } = assembleText(chunks, limits.maxOutputChars);
-  const extraction: Extraction = {
-    text,
-    truncated,
-    entryLimitReached: stoppedEarly,
+  const extraction = finishExtraction(text, truncated, stoppedEarly, {
     skippedEntries,
-  };
-  // No part for this format was found or read: say whether the archive simply has none.
-  if (text === "" && read === 0 && skippedEntries.length === 0) extraction.emptyReason = "no-text-parts";
+    read,
+    directoryIncomplete: listing.incomplete,
+  });
   if (limits.review === true) {
     extraction.review = buildReviewReport(
       extraction,
@@ -235,6 +233,35 @@ export function extractOoxml(
       },
       limits.reviewLimits,
     );
+  }
+  return extraction;
+}
+
+/** Diagnostics that decide whether an empty result is `no-text-parts` or an incomplete directory. */
+interface FinishState {
+  readonly skippedEntries: SkippedEntry[];
+  readonly read: number;
+  readonly directoryIncomplete: boolean;
+}
+
+/** Build the extraction result, recording an incomplete central directory when the walk stopped early. */
+function finishExtraction(
+  text: string,
+  truncated: boolean,
+  stoppedEarly: boolean,
+  state: FinishState,
+): Extraction {
+  const extraction: Extraction = {
+    text,
+    truncated,
+    entryLimitReached: stoppedEarly,
+    skippedEntries: state.skippedEntries,
+  };
+  if (state.directoryIncomplete) extraction.directoryIncomplete = true;
+  // No part for this format was found or read: say whether the archive simply has none.
+  // An incomplete directory is not evidence that the archive has no text parts.
+  if (text === "" && state.read === 0 && state.skippedEntries.length === 0 && !state.directoryIncomplete) {
+    extraction.emptyReason = "no-text-parts";
   }
   return extraction;
 }
@@ -278,6 +305,7 @@ function isIncomplete(extraction: Extraction): boolean {
   return (
     extraction.truncated ||
     extraction.entryLimitReached ||
+    extraction.directoryIncomplete === true ||
     extraction.skippedEntries.length > 0 ||
     extraction.emptyReason !== undefined
   );
@@ -287,7 +315,8 @@ function isIncomplete(extraction: Extraction): boolean {
  * Convenience wrapper around {@link extractOoxml} when only the text is wanted.
  *
  * Pass `onIncomplete` in `options` to be told when the text was cut short, the
- * part limit was reached, parts were skipped, or the input was unreadable.
+ * part limit was reached, the central directory could not be walked completely,
+ * parts were skipped, or the input was unreadable.
  *
  * @param bytes - The file's contents.
  * @param format - Which format to read.
