@@ -11,6 +11,7 @@
 
 import { inflateRawSync } from "node:zlib";
 import type { EntrySkipReason } from "./types.js";
+import { isNonRegularEntry, isUnsafeEntryName } from "./zipSafety.js";
 
 const LOCAL_SIGNATURE = 0x04034b50;
 const CENTRAL_SIGNATURE = 0x02014b50;
@@ -42,6 +43,8 @@ export interface ZipEntryMeta {
   dataStart: number;
   /** True when the general-purpose flags mark the entry as encrypted. */
   encrypted: boolean;
+  /** Central-directory external file attributes; `0` when the entry came from a local header. */
+  externalAttr: number;
 }
 
 /** Offset of the end-of-central-directory record, or -1 if there is none. */
@@ -66,6 +69,7 @@ const CENTRAL_HDR_BYTES = 46;
 const CENTRAL_COMP_SIZE_OFF = 20;
 const CENTRAL_UNCOMP_SIZE_OFF = 24;
 const CENTRAL_LOCAL_HDR_OFF = 42;
+const CENTRAL_EXTERNAL_ATTR_OFF = 38;
 
 function dataOffset(zip: Buffer, localOffset: number): number {
   if (localOffset + LOCAL_HDR_BYTES > zip.length) return zip.length + 1;
@@ -123,6 +127,7 @@ function readCentralEntry(zip: Buffer, offset: number): ZipEntryMeta {
     uncompressedSize: zip.readUInt32LE(offset + CENTRAL_UNCOMP_SIZE_OFF),
     dataStart: dataOffset(zip, zip.readUInt32LE(offset + CENTRAL_LOCAL_HDR_OFF)),
     encrypted: (flags & FLAG_ENCRYPTED) !== 0,
+    externalAttr: zip.readUInt32LE(offset + CENTRAL_EXTERNAL_ATTR_OFF),
   };
 }
 
@@ -176,6 +181,7 @@ function localHeaderEntries(zip: Buffer): ZipEntryMeta[] {
       uncompressedSize: zip.readUInt32LE(offset + LOCAL_UNCOMP_SIZE_OFF),
       dataStart,
       encrypted: (flags & FLAG_ENCRYPTED) !== 0,
+      externalAttr: 0,
     });
     offset = dataStart + compressedSize;
   }
@@ -228,6 +234,7 @@ export type ReadResult = { data: Buffer } | { skipped: EntrySkipReason };
  * @param maxRatio - Optional compression-ratio limit (see `maxCompressionRatio`).
  */
 function precheckEntry(entry: ZipEntryMeta, budget: number, zipLength: number): EntrySkipReason | undefined {
+  if (isUnsafeEntryName(entry.name) || isNonRegularEntry(entry.name, entry.externalAttr)) return "unsafe-entry";
   if (entry.encrypted) return "encrypted";
   if (entry.method !== 0 && entry.method !== 8) return "unsupported-compression";
   if (entry.uncompressedSize > budget) return "size-limit";

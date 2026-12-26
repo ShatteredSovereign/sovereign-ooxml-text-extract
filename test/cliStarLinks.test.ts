@@ -3,7 +3,7 @@
  * and silent everywhere else (CI, pipes, JSON/SARIF, programmatic callers).
  * Process-level tests run the built CLI in dist/, which `prepare` builds on `npm ci`.
  */
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -85,7 +85,7 @@ async function help(argv: string[], facts: TerminalFacts): Promise<{ code: numbe
 const EXTRACT_USAGE = extractUsage("npx sovereign-ooxml-text-extract");
 
 describe("cliMain: help", () => {
-  it.each([[], ["--help"], ["-h"]])("adds the links to the top-level help for a person at a terminal (%j)", async (...argv) => {
+  it.each([[], ["--help"], ["-h"], ["help"]])("adds the links to the top-level help for a person at a terminal (%j)", async (...argv) => {
     expect(await help(argv, person)).toEqual({ code: 0, out: LINKED_HELP, err: "" });
   });
 
@@ -98,10 +98,11 @@ describe("cliMain: help", () => {
     ["CI", { env: { CI: "true" } }],
     ["piped stdout", { stdoutIsTty: false }],
     ["no terminal on stdin", { stdinIsTty: false }],
-    ["--json", { argv: ["--help", "--json"] }],
+    ["extract --json", { argv: ["extract", "--help", "--json"] }],
   ])("prints exactly the old help under %s", async (_label, change) => {
     const argv = "argv" in change ? [...change.argv] : ["--help"];
-    expect(await help(argv, { ...person, ...change, argv })).toEqual({ code: 0, out: USAGE, err: "" });
+    const expected = argv[0] === "extract" ? EXTRACT_USAGE : USAGE;
+    expect(await help(argv, { ...person, ...change, argv })).toEqual({ code: 0, out: expected, err: "" });
   });
 
   it("never adds links to usage errors, version or check-update help, even at a terminal", async () => {
@@ -267,6 +268,7 @@ describe("built CLI process output", () => {
   });
 
   it("piped --help is byte-identical to the old help", () => {
+    execFileSync("npm", ["run", "build"], { cwd: path.join(__dirname, ".."), stdio: "ignore", shell: process.platform === "win32" });
     const installed = JSON.parse(readFileSync(path.join(__dirname, "..", "package.json"), "utf8")) as { version: string };
     const usage = mainUsage({ ...pkg, version: installed.version });
     expect(runCli(["--help"]).stdout).toBe(usage);
@@ -324,7 +326,7 @@ describe.skipIf(process.platform === "win32")("built CLI in a pseudo-terminal (L
       expect(plain).not.toContain("Star it on GitHub");
     }
     expect(tty(["feedback", "--help"], { GITHUB_ACTIONS: "true" })).not.toContain("Star it on GitHub");
-    expect(tty(["--help", "--json"])).not.toContain("Star it on GitHub");
+    expect(tty(["extract", "--help", "--json"])).not.toContain("Star it on GitHub");
   });
 
   it("never shows links after other commands, even in a terminal", () => {

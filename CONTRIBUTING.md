@@ -31,6 +31,7 @@ Ubuntu and Windows are the required CI platforms: a pull request can merge only 
 | `src/workbook.ts` | Workbook sheet order: `xl/workbook.xml` sheet entries resolved through `xl/_rels/workbook.xml.rels`. Internal. |
 | `src/xml.ts` | Regex-based helpers for Office XML: entity decoding, attribute reading, paragraph tokens, block extraction. Internal. |
 | `src/zip.ts` | Bounds-checked ZIP reader (central directory with local-header fallback) and size-limited inflate. Internal. |
+| `src/zipSafety.ts` | Fail-closed checks for unsafe ZIP entry names and non-regular Unix file modes. Internal. |
 | `src/output.ts` | Joining part text, tidying blank lines and applying the output limit without splitting a surrogate pair. Internal. |
 
 Tests are in `test/`. `test/helpers/zip.ts` builds archives in memory, so most tests need no binary files. `test/fixtures/` holds small files written by real Office libraries; regenerate them with `python3 test/fixtures/generate.py` (needs python-docx, openpyxl and python-pptx). Fixture content is synthetic.

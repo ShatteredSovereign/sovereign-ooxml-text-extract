@@ -381,8 +381,8 @@ describe("cliMain", () => {
     expect(await main(["extract", path])).toEqual({ code: 0, out: "Main\n", err: "" });
   });
 
-  it("shows help for no command, --help and -h", async () => {
-    for (const argv of [[], ["--help"], ["-h"]]) {
+  it("shows help for no command, --help, -h and help", async () => {
+    for (const argv of [[], ["--help"], ["-h"], ["help"]]) {
       const result = await main(argv);
       expect(result.code).toBe(0);
       expect(result.out).toContain("extract <file>");

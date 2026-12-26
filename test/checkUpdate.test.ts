@@ -315,6 +315,14 @@ describe("runCheckUpdate", () => {
     expect(c.err.join("")).toContain("Usage:");
     expect(calls).toHaveLength(0);
   });
+
+  it.each([["--help", "--bogus"], ["-h", "-Z"], ["--help", "--unknown=1"]])("rejects %j even when help is present", async (...argv) => {
+    const { fetcher, calls } = answering(200, manifest("1.2.3"));
+    const c = capture();
+    expect(await runCheckUpdate(argv, pkg, c.io, { fetcher })).toBe(2);
+    expect(c.err.join("")).toContain("check-update does not accept");
+    expect(calls).toHaveLength(0);
+  });
 });
 
 describe("no automatic network use", () => {

@@ -64,7 +64,12 @@ export type EntrySkipReason =
   /** A later copy of a part that is listed more than once; only the first copy is read. */
   | "duplicate"
   /** The entry inflated to more than `maxCompressionRatio` times its compressed size. */
-  | "compression-ratio";
+  | "compression-ratio"
+  /**
+   * The entry name is not a plain relative path, or the ZIP metadata marks it as a
+   * symlink, directory or other non-regular file. The payload is not read.
+   */
+  | "unsafe-entry";
 
 /** Why a result has no text, when the input itself explains it. */
 export type EmptyReason =
