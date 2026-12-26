@@ -7,7 +7,7 @@
 import { handleUpdateCommand } from "./updateCommand.js";
 import { processTerminalFacts, showStarLinks, STAR_LINKS_HELP, type TerminalFacts } from "./cliStarLinks.js";
 import type { UpdateCommandOptions } from "./updateCommand.js";
-import { runExtract } from "./extractCli.js";
+import { runExtract, sanitize } from "./extractCli.js";
 import { extractUsage } from "./cliArgs.js";
 import type { ExtractIo } from "./extractCli.js";
 import { feedbackMain } from "./feedbackSystem.js";
@@ -43,6 +43,7 @@ export function mainUsage(pkg: CliPackage): string {
     "  " + run + " check-update [--apply] [--dry-run] [--json]  Check npm once (manual only).\n" +
     "  " + run + " update [--dry-run] [--json]  Upgrade a global install (or print the exact command).\n" +
     "  " + run + " --version                  Show the version.\n" +
+    "  " + run + " help                       Show this help.\n" +
     "In code, see the README.\n"
   );
 }
@@ -64,13 +65,36 @@ export interface CliMainOptions {
   readonly terminal?: TerminalProbe;
 }
 
+function isHelpToken(command: string | undefined): boolean {
+  return command === undefined || command === "--help" || command === "-h" || command === "help";
+}
+
+function isVersionToken(command: string | undefined): boolean {
+  return command === "--version" || command === "-v";
+}
+
+function extraMetaArgument(argv: readonly string[]): string | undefined {
+  return argv.length > 1 ? argv[1] : undefined;
+}
+
+function rejectExtraMeta(extra: string, pkg: CliPackage, io: ExtractIo): number {
+  io.err("Unknown option: " + sanitize(extra) + "\n\n" + mainUsage(pkg));
+  return 2;
+}
+
 function handleUnknownOrHelp(argv: readonly string[], pkg: CliPackage, io: ExtractIo, terminal: TerminalProbe): number {
   const command = argv[0];
-  if (command === "--version" || command === "-v") { io.out(pkg.version + "\n"); return 0; }
-  const help = command === undefined || command === "--help" || command === "-h";
-  if (help) io.out(withStarLinks(mainUsage(pkg), argv, terminal));
-  else io.err(mainUsage(pkg));
-  return help ? 0 : 2;
+  const extra = extraMetaArgument(argv);
+  if ((isHelpToken(command) || isVersionToken(command)) && extra !== undefined && command !== undefined) {
+    return rejectExtraMeta(extra, pkg, io);
+  }
+  if (isVersionToken(command)) { io.out(pkg.version + "\n"); return 0; }
+  if (isHelpToken(command)) {
+    io.out(withStarLinks(mainUsage(pkg), argv, terminal));
+    return 0;
+  }
+  io.err(mainUsage(pkg));
+  return 2;
 }
 
 /** Run the command-line interface and return its exit code. */

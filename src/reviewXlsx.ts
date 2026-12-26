@@ -1,7 +1,7 @@
 /**
  * Deterministic review detectors for SpreadsheetML (.xlsx).
  *
- * Reuses already-inflated worksheet XML and workbook metadata — performs zero extra ZIP inflation.
+ * Reuses already-inflated worksheet XML and workbook metadata and performs zero extra ZIP inflation.
  * Internal module: not exported from the package entry point.
  *
  * @packageDocumentation

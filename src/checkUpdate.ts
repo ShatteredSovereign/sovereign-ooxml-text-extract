@@ -365,12 +365,13 @@ type Request = { readonly kind: "help" } | { readonly kind: "run"; readonly json
 
 function parseCheckUpdateArgs(argv: readonly string[]): Request {
   let json = false;
+  let help = false;
   for (const arg of argv) {
-    if (arg === "--help" || arg === "-h") return { kind: "help" };
-    if (arg === "--json") json = true;
+    if (arg === "--help" || arg === "-h") help = true;
+    else if (arg === "--json") json = true;
     else return { kind: "error", message: "check-update does not accept " + JSON.stringify(arg) };
   }
-  return { kind: "run", json };
+  return help ? { kind: "help" } : { kind: "run", json };
 }
 
 /** Options for {@link runCheckUpdate}. */

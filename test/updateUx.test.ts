@@ -322,6 +322,11 @@ describe("applyUpdate and handleUpdateCommand", () => {
     expect(await handleUpdateCommand("update", ["--bogus"], { pkg, io: u.io })).toBe(2);
     expect(u.stderr()).toContain("Unknown option");
 
+    const helpBogus = makeIo();
+    expect(await handleUpdateCommand("check-update", ["--help", "--bogus"], { pkg, io: helpBogus.io })).toBe(2);
+    expect(helpBogus.stderr()).toContain("Unknown option");
+    expect(await handleUpdateCommand("update", ["--help", "-Z"], { pkg, io: helpBogus.io })).toBe(2);
+
     const d = makeIo();
     expect(await handleUpdateCommand("check-update", ["--dry-run"], { pkg, io: d.io })).toBe(2);
     expect(d.stderr()).toContain("--dry-run requires --apply");

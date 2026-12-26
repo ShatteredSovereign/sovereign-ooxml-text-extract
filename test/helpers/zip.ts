@@ -14,6 +14,10 @@ export interface TestEntry {
   declaredSize?: number;
   /** Replace the bytes written for the entry's data (keeps declared sizes). */
   rawData?: Buffer;
+  /** Central-directory "version made by" field. Default 20. */
+  versionMadeBy?: number;
+  /** Central-directory external file attributes. Default 0. */
+  externalAttr?: number;
 }
 
 /** Options for {@link buildZip}. */
@@ -57,7 +61,9 @@ export function buildZip(entries: TestEntry[], options: BuildOptions = {}): Buff
     central.writeUInt16LE(method, 10);
     central.writeUInt32LE(data.length, 20);
     central.writeUInt32LE(size, 24);
+    central.writeUInt16LE(entry.versionMadeBy ?? 20, 4);
     central.writeUInt16LE(name.length, 28);
+    central.writeUInt32LE((entry.externalAttr ?? 0) >>> 0, 38);
     central.writeUInt32LE(offset, 42);
     centrals.push(central, name);
     offset += 30 + name.length + data.length;

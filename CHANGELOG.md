@@ -2,14 +2,6 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [0.4.0] - 2026-12-24
-
-### Added
-
-- Zero-telemetry update UX:
-  - Offline build-age hint (`TOOL_RELEASE_DATE = "2026-12-24"`): emits one neutral stderr line pointing to `check-update` on interactive TTYs once a build is more than 90 days old; silent in CI, non-TTY pipes, `--json`, `--format=json`, `--quiet`, or with `NO_UPDATE_NOTIFIER`, with zero network calls, background watchers, or state files.
-  - Explicit opt-in `update` and `check-update --apply` commands (with `--dry-run` and `--json`): detects global npm/pnpm/yarn/bun installs and upgrades via direct argument list (no shell), while leaving local `node_modules`, `npx` caches, and source checkouts untouched and printing the exact upgrade command instead.
-
 ## [Unreleased]
 
 ### Added
@@ -24,6 +16,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - CONTRIBUTING: documents the CI platform policy (Ubuntu and Windows required, macOS optional).
 - Command line: `--help`, `-h`, no command, `extract --help` and `feedback --help` end with the repository and feedback links, and a `feedback` draft ends with one line pointing to the repository, only when a person is reading in a terminal. Output is unchanged when piped, in CI, or with `--json`. No install script was added.
 - `check-update [--json]`: asks the npm registry once whether a newer version is published, and prints the upgrade command when one is. It is manual only: nothing checks for updates on startup or in the background, and every other command stays offline. A package that is not on npm is reported as not published (exit 0); offline, a timeout (5 seconds) or an unusable response exits 2 with a short message and no stack trace.
+- Skip reason `unsafe-entry`: a ZIP part whose name is not a plain relative path, or whose metadata marks it as a symlink, directory or other non-regular file, is listed in `skippedEntries` and is not read.
 
 ### Changed
 - Package description names Word, Excel and PowerPoint alongside .docx, .xlsx and .pptx. Keywords drop the vague `zip` and add `zip-bomb`, `nodejs`, `typescript`, `zero-dependency`, `document-parsing`, `rag`, `llm`, `word`, `excel` and `powerpoint`.
@@ -32,12 +25,26 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 - README: the install section says the package is ESM only and that CommonJS can still `require()` it on Node 22.12 and newer.
 - Tests: the hostile-input timing checks in `test/hostile-input.test.ts` compare a large input with a quarter-size one instead of a fixed wall-clock budget, so a busy machine no longer fails them while quadratic growth still does. The zip bomb and entity cases, whose work does not grow with the input, use a generous ceiling only.
+- Command line: `help` shows the top-level usage, matching `--help` and `-h`.
+- CHANGELOG: the Unreleased section is listed first, as Keep a Changelog requires.
 
 ### Fixed
 
 - ZIP reader: a central-directory record is used only when its header, name, extra field and comment all lie inside the directory span declared by the end record. Truncated extra or comment lengths, a directory size that stops before a later record, ZIP64 sentinel values, and a directory that runs past the end record no longer accept a partial or out-of-span entry. A local-header offset that does not point at a local header, or whose name and extra lengths leave the archive, is treated as unreadable.
 - ZIP reader: stopping at a bad or truncated central-directory header is no longer silent. `extractOoxml` sets `directoryIncomplete: true`, `extractOoxmlText` calls `onIncomplete`, the command line warns, and `review: true` reports `directory_incomplete` so a partly walked directory cannot read as `clean`. Entries read before the stop are still returned.
 - Feedback redaction: the home directory's trailing `/` and `\` characters are now trimmed by a linear scan instead of a `/[\\/]+$/` replace, which CodeQL flagged as polynomial (`js/polynomial-redos`). Results are unchanged.
+- Command line: `--help`, `-h`, `help`, `--version` and `-v` reject trailing unknown flags (`--bogus`, `-Z`, `--unknown=1`) with a stderr error and exit code 2. `check-update --help` and `update --help` do the same instead of ignoring the extra flag.
+- ZIP reader: entry names with null bytes, `..` segments, absolute paths, Windows drive letters or backslashes are skipped with reason `unsafe-entry`. A spreadsheet part named `xl/worksheets/sheet1.xml` plus a hidden suffix after a null byte is no longer read as a worksheet.
+- ZIP reader: symlink, FIFO, device, socket and directory entries are skipped with reason `unsafe-entry` instead of treating the stored payload as document XML or text.
+
+## [0.4.0] - 2026-12-24
+
+### Added
+
+- Zero-telemetry update UX:
+  - Offline build-age hint (`TOOL_RELEASE_DATE = "2026-12-24"`): emits one neutral stderr line pointing to `check-update` on interactive TTYs once a build is more than 90 days old; silent in CI, non-TTY pipes, `--json`, `--format=json`, `--quiet`, or with `NO_UPDATE_NOTIFIER`, with zero network calls, background watchers, or state files.
+  - Explicit opt-in `update` and `check-update --apply` commands (with `--dry-run` and `--json`): detects global npm/pnpm/yarn/bun installs and upgrades via direct argument list (no shell), while leaving local `node_modules`, `npx` caches, and source checkouts untouched and printing the exact upgrade command instead.
+
 
 ## [0.3.0] - 2026-12-22
 
