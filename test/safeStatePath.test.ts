@@ -150,4 +150,16 @@ describe("userPathProblem", () => {
     symlinkSync(real, link);
     expect(userPathProblem(path.join(link, "state.json"))).toMatch(/symlink/i);
   });
+
+  it("allows an OS root symlink ancestor such as macOS /var", () => {
+    const fs: PathFs = {
+      lstatSync: (target) => {
+        if (target === "/var") return stat("link");
+        if (target === "/" || target === "/var/folders" || target === "/var/folders/xx") return stat("dir");
+        throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+      },
+    };
+    expect(userPathProblem("/var/folders/xx/seen.json", { platform: "darwin", fs })).toBeNull();
+    expect(userPathProblem("/var", { platform: "darwin", fs })).toMatch(/symlink/i);
+  });
 });

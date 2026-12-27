@@ -1,7 +1,8 @@
 /**
  * Fail-closed path checks for What's New state and user-specified changelog files.
- * Refuses symlinks, vault or secret directories, and file-as-parent paths on
- * POSIX and Windows. Never follows a symlink.
+ * Refuses user symlink paths, vault or secret directories, and file-as-parent
+ * paths on POSIX and Windows. OS root symlink ancestors such as macOS `/var`
+ * are allowed so a normal temp or home path still works.
  *
  * @packageDocumentation
  */
@@ -102,7 +103,7 @@ function inspectAncestors(resolved: string, paths: path.PlatformPath, fs: PathFs
   for (let i = 0; i < chain.length; i += 1) {
     // i is in range for this loop, so chain[i] is a string.
     const current = chain[i] as string;
-    const problem = inspectOne(current, i === chain.length - 1, fs);
+    const problem = inspectOne(current, i === chain.length - 1, fs, paths);
     if (problem !== null) return problem;
   }
   return null;
@@ -120,14 +121,26 @@ function ancestorChain(resolved: string, paths: path.PlatformPath): string[] {
   return chain.reverse();
 }
 
-function inspectOne(target: string, isLeaf: boolean, fs: PathFs): string | null {
+function inspectOne(target: string, isLeaf: boolean, fs: PathFs, paths: path.PlatformPath): string | null {
   const stat = lstatOrMissing(target, fs);
   if (stat === "missing") return null;
   if (stat === "notdir") return "Refusing path whose parent is a file.";
-  if (stat.isSymbolicLink()) return "Refusing symlink path.";
+  const symlinkIssue = symlinkIssueOf(stat, target, isLeaf, paths);
+  if (symlinkIssue !== null) return symlinkIssue;
   if (!isLeaf && stat.isFile()) return "Refusing path whose parent is a file.";
   if (isLeaf && stat.isDirectory()) return "Refusing directory path; expected a file.";
   return null;
+}
+
+function symlinkIssueOf(stat: PathStat, target: string, isLeaf: boolean, paths: path.PlatformPath): string | null {
+  if (!stat.isSymbolicLink()) return null;
+  if (isLeaf || !isRootSymlinkAncestor(target, paths)) return "Refusing symlink path.";
+  return null;
+}
+
+function isRootSymlinkAncestor(target: string, paths: path.PlatformPath): boolean {
+  const parent = paths.dirname(target);
+  return parent !== target && paths.dirname(parent) === parent;
 }
 
 function lstatOrMissing(target: string, fs: PathFs): PathStat | "missing" | "notdir" {
