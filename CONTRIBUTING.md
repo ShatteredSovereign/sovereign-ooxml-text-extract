@@ -22,8 +22,11 @@ Ubuntu and Windows are the required CI platforms: a pull request can merge only 
 | `src/index.ts` | The only public entry point. |
 | `src/feedback.ts` | Redaction, report building and the pre-filled issue link. Pure; no network. Its field ids must match `.github/ISSUE_TEMPLATE/*.yml` (a test checks this). |
 | `src/feedbackCli.ts`, `src/feedbackSystem.ts`, `src/feedbackBin.ts` | The `feedback` command: flags and questions, then browser, `gh` and terminal glue. `feedbackBin.ts` is only the entry point. |
-| `src/cliMain.ts` | Dispatches the executable's commands: `extract`, `feedback`, `check-update`, help and version. `check-update` is handled by `checkUpdate.ts`, the only module that calls `fetch`. `feedbackBin.ts` calls it. |
+| `src/cliMain.ts` | Dispatches the executable's commands: `extract`, `feedback`, `check-update`, `whats-new`, `update`, help and version. `check-update` is offline and handled by `checkUpdate.ts`. `update` is the only command that calls `fetch`, through `registryCheck.ts`. `feedbackBin.ts` calls `cliMain`. |
 | `src/cliArgs.ts`, `src/extractCli.ts` | The `extract` command: argument parsing, then a size-bounded file read, extraction and output. |
+| `src/checkUpdate.ts`, `src/changelogParse.ts`, `src/changelogDelta.ts`, `src/changelogLoad.ts`, `src/changelogFormat.ts`, `src/semver.ts` | Offline `check-update`: parse local CHANGELOG.md or a user-specified file and print a grouped multi-version delta. |
+| `src/whatsNewCli.ts`, `src/whatsNewState.ts`, `src/safeStatePath.ts` | Dismissible `whats-new` notes and fail-closed state-path checks. |
+| `src/registryCheck.ts`, `src/updateCommand.ts` | Opt-in `update`: the only command that queries the npm registry. |
 | `src/types.ts` | Public types: `OoxmlFormat`, `ExtractOptions`, `ExtractTextOptions`, `Extraction`, `SkippedEntry`, `EntrySkipReason`. |
 | `src/extract.ts` | `extractOoxml` and `extractOoxmlText`: selects parts, applies limits, assembles the result. |
 | `src/formats.ts` | Per-format knowledge: which archive parts hold text, and how each part's XML becomes text. |

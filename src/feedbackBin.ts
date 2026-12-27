@@ -39,6 +39,7 @@ process.exitCode = await cliMain(argv, pkg, createStdIo(), {
     ...(process.argv[1] !== undefined ? { scriptPath: process.argv[1] } : {}),
     env: process.env,
   },
+  cwd: process.cwd(),
 });
 
 // Offline build-age hint: stderr only, interactive terminals only, zero network calls.

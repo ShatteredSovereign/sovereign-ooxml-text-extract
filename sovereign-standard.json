@@ -14,7 +14,9 @@
       "src/feedbackBin.ts",
       "src/feedbackCli.ts",
       "src/feedbackSystem.ts",
-      "src/updateCommand.ts"
+      "src/updateCommand.ts",
+      "src/checkUpdate.ts",
+      "src/whatsNewCli.ts"
     ]
   }
 }
