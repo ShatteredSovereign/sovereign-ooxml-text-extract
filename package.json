@@ -40,6 +40,8 @@
     "document-parsing",
     "rag",
     "llm",
+    "grok-build",
+    "byok",
     "word",
     "excel",
     "powerpoint"

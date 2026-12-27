@@ -3,7 +3,7 @@
  * and silent everywhere else (CI, pipes, JSON/SARIF, programmatic callers).
  * Process-level tests run the built CLI in dist/, which `prepare` builds on `npm ci`.
  */
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -18,6 +18,7 @@ import { feedbackUsage, runFeedback } from "../src/feedbackCli.js";
 import type { FeedbackIo, FeedbackRuntime } from "../src/feedbackCli.js";
 import { feedbackMain } from "../src/feedbackSystem.js";
 import type { FeedbackProcess } from "../src/feedbackSystem.js";
+import { buildCli } from "./helpers/buildCli.js";
 
 const CI_NAMES = ["CI", "CONTINUOUS_INTEGRATION", "GITHUB_ACTIONS", "BUILD_NUMBER", "TF_BUILD"];
 const person: TerminalFacts = { stdoutIsTty: true, stdinIsTty: true, env: {}, argv: ["--help"] };
@@ -108,7 +109,7 @@ describe("cliMain: help", () => {
   it("never adds links to usage errors, version or check-update help, even at a terminal", async () => {
     const unknown = await help(["bogus"], person);
     expect(unknown.code).toBe(2);
-    expect(unknown.err).toBe(USAGE);
+    expect(unknown.err).toBe("Unknown command: bogus\n\n" + USAGE);
     expect((await help(["--version"], person)).out).toBe("1.2.3\n");
     expect((await help(["check-update", "--help"], person)).out).not.toContain("Star it on GitHub");
   });
@@ -268,7 +269,7 @@ describe("built CLI process output", () => {
   });
 
   it("piped --help is byte-identical to the old help", () => {
-    execFileSync("npm", ["run", "build"], { cwd: path.join(__dirname, ".."), stdio: "ignore", shell: process.platform === "win32" });
+    buildCli(path.join(__dirname, ".."));
     const installed = JSON.parse(readFileSync(path.join(__dirname, "..", "package.json"), "utf8")) as { version: string };
     const usage = mainUsage({ ...pkg, version: installed.version });
     expect(runCli(["--help"]).stdout).toBe(usage);

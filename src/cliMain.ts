@@ -1,5 +1,6 @@
 /**
- * Command dispatch for the package's executable: "extract" and "feedback", plus check-update, help and version.
+ * Command dispatch for the package's executable: extract, feedback, check-update,
+ * update, whats-new, help and version.
  *
  * @packageDocumentation
  */
@@ -12,6 +13,8 @@ import { extractUsage } from "./cliArgs.js";
 import type { ExtractIo } from "./extractCli.js";
 import { feedbackMain } from "./feedbackSystem.js";
 import { realProcess, type FeedbackProcess } from "./feedbackSystem.js";
+import { runCheckUpdate } from "./checkUpdate.js";
+import { handleWhatsNewCommand } from "./whatsNewCli.js";
 
 /** Package name and version, as read from package.json. */
 export interface CliPackage {
@@ -40,7 +43,8 @@ export function mainUsage(pkg: CliPackage): string {
     "Usage:\n" +
     "  " + run + " extract <file> [--json]    Print the text of a file (run with --help for options).\n" +
     "  " + run + " feedback                   Report a bug or request a feature (run with --help for options).\n" +
-    "  " + run + " check-update [--apply] [--dry-run] [--json]  Check npm once (manual only).\n" +
+    "  " + run + " check-update [--json]      Compare this version with local CHANGELOG.md (offline).\n" +
+    "  " + run + " whats-new --state <file>   Show dismissible first-launch release notes.\n" +
     "  " + run + " update [--dry-run] [--json]  Upgrade a global install (or print the exact command).\n" +
     "  " + run + " --version                  Show the version.\n" +
     "  " + run + " help                       Show this help.\n" +
@@ -48,21 +52,18 @@ export function mainUsage(pkg: CliPackage): string {
   );
 }
 
-/**
- * Run the command line.
- *
- * @param argv - Arguments after the program name.
- * @param pkg - Package name and version.
- * @param io - Output for extract, help and version.
- * @param proc - The process the feedback command runs in.
- * @param update - HTTP client and time limit for check-update.
- * @param terminal - Terminal and CI facts for the help links.
- */
 /** Optional collaborators for {@link cliMain}. */
 export interface CliMainOptions {
+  /** Feedback process hooks. */
   readonly proc?: FeedbackProcess;
+  /** HTTP client and install detection for `update`. */
   readonly update?: UpdateCommandOptions;
+  /** Terminal and CI facts for the help links. */
   readonly terminal?: TerminalProbe;
+  /** Working directory used to find CHANGELOG.md. */
+  readonly cwd?: string;
+  /** Injected changelog markdown for tests. */
+  readonly changelogMarkdown?: string;
 }
 
 function isHelpToken(command: string | undefined): boolean {
@@ -82,19 +83,81 @@ function rejectExtraMeta(extra: string, pkg: CliPackage, io: ExtractIo): number 
   return 2;
 }
 
+function unknownLead(command: string): string {
+  return command.startsWith("-") ? "Unknown option: " : "Unknown command: ";
+}
+
 function handleUnknownOrHelp(argv: readonly string[], pkg: CliPackage, io: ExtractIo, terminal: TerminalProbe): number {
   const command = argv[0];
   const extra = extraMetaArgument(argv);
   if ((isHelpToken(command) || isVersionToken(command)) && extra !== undefined && command !== undefined) {
     return rejectExtraMeta(extra, pkg, io);
   }
-  if (isVersionToken(command)) { io.out(pkg.version + "\n"); return 0; }
+  if (isVersionToken(command)) {
+    io.out(pkg.version + "\n");
+    return 0;
+  }
   if (isHelpToken(command)) {
     io.out(withStarLinks(mainUsage(pkg), argv, terminal));
     return 0;
   }
-  io.err(mainUsage(pkg));
+  // undefined and help tokens already returned above, so command is a string.
+  const unknown = command as string;
+  io.err(unknownLead(unknown) + sanitize(unknown) + "\n\n" + mainUsage(pkg));
   return 2;
+}
+
+interface Dispatch {
+  readonly argv: readonly string[];
+  readonly pkg: CliPackage;
+  readonly io: ExtractIo;
+  readonly options: CliMainOptions;
+  readonly terminal: TerminalProbe;
+}
+
+function dispatchKnown(command: string, rest: readonly string[], ctx: Dispatch): number | Promise<number> | undefined {
+  const run = "npx " + ctx.pkg.name;
+  if (command === "feedback") return feedbackMain(rest, { pkg: ctx.pkg, command: run }, ctx.options.proc ?? realProcess());
+  if (command === "update") {
+    return handleUpdateCommand(rest, { pkg: ctx.pkg, io: ctx.io, options: { ...ctx.options.update, command: run } });
+  }
+  if (command === "check-update") {
+    return runCheckUpdate(rest, ctx.pkg, ctx.io, checkOptions(ctx, run));
+  }
+  if (command === "whats-new") {
+    return handleWhatsNewCommand(rest, ctx.io, ctx.pkg.version, whatsNewLookup(ctx, run));
+  }
+  if (command === "extract") {
+    return runExtract(rest, ctx.io, {
+      version: ctx.pkg.version,
+      command: run,
+      helpText: () => withStarLinks(extractUsage(run), ctx.argv, ctx.terminal),
+    });
+  }
+  return undefined;
+}
+
+function checkOptions(ctx: Dispatch, run: string): {
+  command: string;
+  scriptPath?: string;
+  cwd?: string;
+  changelogMarkdown?: string;
+} {
+  return {
+    command: run,
+    ...(ctx.options.update?.scriptPath !== undefined ? { scriptPath: ctx.options.update.scriptPath } : {}),
+    ...(ctx.options.cwd !== undefined ? { cwd: ctx.options.cwd } : {}),
+    ...(ctx.options.changelogMarkdown !== undefined ? { changelogMarkdown: ctx.options.changelogMarkdown } : {}),
+  };
+}
+
+function whatsNewLookup(ctx: Dispatch, run: string): {
+  command: string;
+  scriptPath?: string;
+  cwd?: string;
+  changelogMarkdown?: string;
+} {
+  return checkOptions(ctx, run);
 }
 
 /** Run the command-line interface and return its exit code. */
@@ -104,13 +167,11 @@ export async function cliMain(
   io: ExtractIo,
   options: CliMainOptions = {},
 ): Promise<number> {
-  const proc = options.proc ?? realProcess();
-  const update = options.update ?? {};
   const terminal = options.terminal ?? processTerminalFacts;
   const [command, ...rest] = argv;
-  const run = "npx " + pkg.name;
-  if (command === "feedback") return feedbackMain(rest, { pkg, command: run }, proc);
-  if (command === "check-update" || command === "update") return handleUpdateCommand(command, rest, { pkg, io, options: { ...update, command: run } });
-  if (command === "extract") return runExtract(rest, io, { version: pkg.version, command: run, helpText: () => withStarLinks(extractUsage(run), argv, terminal) });
+  if (command !== undefined) {
+    const handled = dispatchKnown(command, rest, { argv, pkg, io, options, terminal });
+    if (handled !== undefined) return await handled;
+  }
   return handleUnknownOrHelp(argv, pkg, io, terminal);
 }

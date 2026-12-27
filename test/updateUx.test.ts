@@ -76,7 +76,7 @@ describe("offline build-age hint", () => {
   it("prints one neutral stderr line on an interactive terminal after 90 days", () => {
     const line = buildAgeHintLine(hintInput({ now: new Date(Date.UTC(2026, 0, 1) + 91 * DAY) }));
     expect(line).toBe(
-      'Note: sovereign-ooxml-text-extract 0.4.0 is over 90 days old. Run "sovereign-ooxml-text-extract check-update" to check npm.',
+      'Note: sovereign-ooxml-text-extract 0.4.0 is over 90 days old. Run "sovereign-ooxml-text-extract check-update" to read the local changelog.',
     );
     expect(line?.includes("\n")).toBe(false);
   });
@@ -313,72 +313,67 @@ describe("applyUpdate and handleUpdateCommand", () => {
     expect(failNoStderr.error).toContain("exit code 2");
   });
 
-  it("handles --help, unknown flags, and --dry-run without --apply", async () => {
+  it("handles --help and unknown flags", async () => {
     const h = makeIo();
-    expect(await handleUpdateCommand("check-update", ["--help"], { pkg, io: h.io })).toBe(0);
-    expect(h.stdout()).toContain("--apply");
+    expect(await handleUpdateCommand(["--help"], { pkg, io: h.io })).toBe(0);
+    expect(h.stdout()).toContain("--dry-run");
 
     const u = makeIo();
-    expect(await handleUpdateCommand("update", ["--bogus"], { pkg, io: u.io })).toBe(2);
+    expect(await handleUpdateCommand(["--bogus"], { pkg, io: u.io })).toBe(2);
     expect(u.stderr()).toContain("Unknown option");
 
     const helpBogus = makeIo();
-    expect(await handleUpdateCommand("check-update", ["--help", "--bogus"], { pkg, io: helpBogus.io })).toBe(2);
+    expect(await handleUpdateCommand(["--help", "-Z"], { pkg, io: helpBogus.io })).toBe(2);
     expect(helpBogus.stderr()).toContain("Unknown option");
-    expect(await handleUpdateCommand("update", ["--help", "-Z"], { pkg, io: helpBogus.io })).toBe(2);
-
-    const d = makeIo();
-    expect(await handleUpdateCommand("check-update", ["--dry-run"], { pkg, io: d.io })).toBe(2);
-    expect(d.stderr()).toContain("--dry-run requires --apply");
   });
 
-  it("runs plain check-update and JSON check-update without applying", async () => {
+  it("runs plain update and JSON update without applying when already current", async () => {
     const plain = makeIo();
-    expect(await handleUpdateCommand("check-update", [], { pkg, io: plain.io, options: { fetcher: sameFetch } })).toBe(0);
+    expect(await handleUpdateCommand([], { pkg, io: plain.io, options: { fetcher: sameFetch } })).toBe(0);
     expect(plain.stdout()).toContain("up to date");
 
     const err = makeIo();
-    expect(await handleUpdateCommand("check-update", [], { pkg, io: err.io, options: { fetcher: errFetch } })).toBe(2);
+    expect(await handleUpdateCommand([], { pkg, io: err.io, options: { fetcher: errFetch } })).toBe(2);
     expect(err.stderr().length).toBeGreaterThan(0);
 
     const json = makeIo();
-    expect(await handleUpdateCommand("check-update", ["--json"], { pkg, io: json.io, options: { fetcher: errFetch } })).toBe(2);
+    expect(await handleUpdateCommand(["--json"], { pkg, io: json.io, options: { fetcher: errFetch } })).toBe(2);
     expect((JSON.parse(json.stdout()) as { status?: string }).status).toBe("error");
   });
 
-  it("handles update and check-update --apply for global, dry-run, local, and error paths", async () => {
+  it("handles update for global, dry-run, local, and error paths", async () => {
     const runner = vi.fn<CommandRunner>(() => ({ status: 0, stdout: "", stderr: "" }));
     const globalPath = "/usr/local/lib/node_modules/sovereign-ooxml-text-extract/dist/bin.js";
 
     const dryDefault = makeIo();
-    expect(await handleUpdateCommand("update", ["--dry-run"], { pkg, io: dryDefault.io, options: { fetcher: newerFetch } })).toBe(0);
+    expect(await handleUpdateCommand(["--dry-run"], { pkg, io: dryDefault.io, options: { fetcher: newerFetch } })).toBe(0);
     expect(dryDefault.stdout()).toContain("Dry run: would run:");
 
     const dry = makeIo();
-    expect(await handleUpdateCommand("update", ["--dry-run"], { pkg, io: dry.io, options: { fetcher: newerFetch, scriptPath: globalPath, commandRunner: runner } })).toBe(0);
+    expect(await handleUpdateCommand(["--dry-run"], { pkg, io: dry.io, options: { fetcher: newerFetch, scriptPath: globalPath, commandRunner: runner } })).toBe(0);
     expect(dry.stdout()).toContain("Dry run: would run: npm install -g sovereign-ooxml-text-extract@latest");
     expect(runner).not.toHaveBeenCalled();
 
     const applied = makeIo();
-    expect(await handleUpdateCommand("check-update", ["--apply"], { pkg, io: applied.io, options: { fetcher: newerFetch, scriptPath: globalPath, commandRunner: runner } })).toBe(0);
+    expect(await handleUpdateCommand([], { pkg, io: applied.io, options: { fetcher: newerFetch, scriptPath: globalPath, commandRunner: runner } })).toBe(0);
     expect(applied.stdout()).toContain("Updated with: npm install -g sovereign-ooxml-text-extract@latest");
     expect(runner).toHaveBeenCalledTimes(1);
 
     const appliedJson = makeIo();
-    expect(await handleUpdateCommand("update", ["--json"], { pkg, io: appliedJson.io, options: { fetcher: newerFetch, scriptPath: globalPath, commandRunner: runner } })).toBe(0);
+    expect(await handleUpdateCommand(["--json"], { pkg, io: appliedJson.io, options: { fetcher: newerFetch, scriptPath: globalPath, commandRunner: runner } })).toBe(0);
     expect((JSON.parse(appliedJson.stdout()) as { update?: { applied?: boolean } }).update?.applied).toBe(true);
 
     const local = makeIo();
-    expect(await handleUpdateCommand("update", [], { pkg, io: local.io, options: { fetcher: newerFetch, scriptPath: "/home/u/.npm/_npx/1/node_modules/sovereign-ooxml-text-extract/dist/bin.js", commandRunner: runner } })).toBe(0);
+    expect(await handleUpdateCommand([], { pkg, io: local.io, options: { fetcher: newerFetch, scriptPath: "/home/u/.npm/_npx/1/node_modules/sovereign-ooxml-text-extract/dist/bin.js", commandRunner: runner } })).toBe(0);
     expect(local.stdout()).toContain("This install is not modified automatically");
 
     const failRunner: CommandRunner = () => ({ status: 1, stdout: "", stderr: "permission denied" });
     const failPlain = makeIo();
-    expect(await handleUpdateCommand("update", [], { pkg, io: failPlain.io, options: { fetcher: newerFetch, scriptPath: globalPath, commandRunner: failRunner } })).toBe(1);
+    expect(await handleUpdateCommand([], { pkg, io: failPlain.io, options: { fetcher: newerFetch, scriptPath: globalPath, commandRunner: failRunner } })).toBe(1);
     expect(failPlain.stderr()).toContain("Update failed:");
 
     const failJson = makeIo();
-    expect(await handleUpdateCommand("update", ["--json"], { pkg, io: failJson.io, options: { fetcher: newerFetch, scriptPath: globalPath, commandRunner: failRunner } })).toBe(1);
+    expect(await handleUpdateCommand(["--json"], { pkg, io: failJson.io, options: { fetcher: newerFetch, scriptPath: globalPath, commandRunner: failRunner } })).toBe(1);
     expect((JSON.parse(failJson.stdout()) as { update?: { error?: string } }).update?.error).toContain("permission denied");
   });
 });

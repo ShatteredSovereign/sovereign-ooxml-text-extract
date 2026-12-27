@@ -1,5 +1,6 @@
 /**
- * CLI handlers for `check-update`, `check-update --apply`, and `update`.
+ * CLI handler for the opt-in `update` command. The npm registry is queried
+ * only because the user ran `update`. Local and npx installs are never modified.
  *
  * @packageDocumentation
  */
@@ -7,16 +8,11 @@
 import {
   CHECK_UPDATE_FAILED,
   CHECK_UPDATE_OK,
-  CHECK_UPDATE_USAGE,
   checkForUpdate,
   formatCheckUpdate,
-} from "./checkUpdate.js";
-import type { CheckUpdateIo, CheckUpdateOptions, CheckUpdateResult, PackageInfo } from "./checkUpdate.js";
-import {
-  applyUpdate,
-  detectInstallMode,
-  detectLocalPackageManager,
-} from "./selfUpdate.js";
+} from "./registryCheck.js";
+import type { CheckUpdateIo, CheckUpdateOptions, CheckUpdateResult, PackageInfo } from "./registryCheck.js";
+import { applyUpdate, detectInstallMode, detectLocalPackageManager } from "./selfUpdate.js";
 import type { CommandRunner, InstallMode, UpdateOutcome } from "./selfUpdate.js";
 
 /** Options for {@link handleUpdateCommand}. */
@@ -31,39 +27,38 @@ export interface UpdateCommandOptions extends CheckUpdateOptions {
   readonly commandRunner?: CommandRunner;
 }
 
-const ALLOWED_FLAGS = new Set(["--json", "--apply", "--dry-run", "--quiet", "-h", "--help"]);
+const ALLOWED_FLAGS = new Set(["--json", "--dry-run", "--quiet", "-h", "--help"]);
+const CHECK_UPDATE_USAGE = 2;
 
 interface UpdateFlags {
   readonly help: boolean;
   readonly json: boolean;
-  readonly apply: boolean;
   readonly dryRun: boolean;
   readonly error?: string;
 }
 
-function parseUpdateFlags(command: "check-update" | "update", args: readonly string[]): UpdateFlags {
+function parseUpdateFlags(args: readonly string[]): UpdateFlags {
   const flags = new Set(args);
-  const base = { help: flags.has("-h") || flags.has("--help"), json: flags.has("--json"), dryRun: flags.has("--dry-run") };
-  const unknown = args.find((a) => !ALLOWED_FLAGS.has(a));
-  if (unknown !== undefined) return { ...base, apply: false, error: `Unknown option for ${command}: ${unknown}` };
-  if (base.help) return { ...base, apply: false };
-  if (command === "check-update" && base.dryRun && !flags.has("--apply")) {
-    return { ...base, apply: false, error: "--dry-run requires --apply (or use the update command)" };
+  const unknown = args.find((arg) => !ALLOWED_FLAGS.has(arg));
+  if (unknown !== undefined) {
+    return { help: false, json: false, dryRun: false, error: "Unknown option for update: " + unknown };
   }
-  return { ...base, apply: command === "update" || flags.has("--apply") };
+  return {
+    help: flags.has("-h") || flags.has("--help"),
+    json: flags.has("--json"),
+    dryRun: flags.has("--dry-run"),
+  };
 }
 
 function updateUsage(command: string, pkgName: string): string {
   return (
-    `Usage: ${command} check-update [--apply] [--dry-run] [--json]\n` +
-    `       ${command} update [--dry-run] [--json]\n\n` +
-    `Asks the npm registry once whether a newer version of ${pkgName} is published.\n` +
-    `This is manual only: nothing checks for updates in the background or at startup.\n` +
-    `Global installs are upgraded only when you pass --apply or run update; local and npx installs are never modified.\n\n` +
-    `  --apply       Upgrade a global install in place (or print the exact command for local/npx installs).\n` +
-    `  --dry-run     Show the upgrade command that would run without modifying anything.\n` +
-    `  --json        Print machine-readable JSON.\n` +
-    `  -h, --help    Show this help.\n`
+    "Usage: " + command + " update [--dry-run] [--json]\n\n" +
+    "Asks the npm registry once whether a newer version of " + pkgName + " is published,\n" +
+    "then upgrades a global install only when you run this command.\n" +
+    "Local node_modules, npx caches, and source checkouts are never modified.\n\n" +
+    "  --dry-run     Show the upgrade command that would run without modifying anything.\n" +
+    "  --json        Print machine-readable JSON.\n" +
+    "  -h, --help    Show this help.\n"
   );
 }
 
@@ -73,10 +68,10 @@ function detectMode(options: UpdateCommandOptions): { readonly mode: InstallMode
 }
 
 function describeOutcome(result: CheckUpdateResult, outcome: UpdateOutcome): string {
-  const head = `Update available: ${result.currentVersion} -> ${String(result.latestVersion)} (install: ${outcome.installMode})`;
-  if (outcome.applied) return `${head}\nUpdated with: ${outcome.upgradeCommand}\n`;
-  if (outcome.dryRun) return `${head}\nDry run: would run: ${outcome.upgradeCommand}\n`;
-  return `${head}\nThis install is not modified automatically. To upgrade, run:\n  ${outcome.upgradeCommand}\n`;
+  const head = "Update available: " + result.currentVersion + " -> " + String(result.latestVersion) + " (install: " + outcome.installMode + ")";
+  if (outcome.applied) return head + "\nUpdated with: " + outcome.upgradeCommand + "\n";
+  if (outcome.dryRun) return head + "\nDry run: would run: " + outcome.upgradeCommand + "\n";
+  return head + "\nThis install is not modified automatically. To upgrade, run:\n  " + outcome.upgradeCommand + "\n";
 }
 
 interface ApplyContext {
@@ -100,7 +95,7 @@ function finishApply(result: CheckUpdateResult, flags: UpdateFlags, ctx: ApplyCo
     return outcome.error === undefined ? CHECK_UPDATE_OK : 1;
   }
   if (outcome.error !== undefined) {
-    io.err(`Update failed: ${outcome.error}\nRun manually: ${outcome.upgradeCommand}\n`);
+    io.err("Update failed: " + outcome.error + "\nRun manually: " + outcome.upgradeCommand + "\n");
     return 1;
   }
   io.out(describeOutcome(result, outcome));
@@ -119,25 +114,27 @@ function reportNoChange(result: CheckUpdateResult, flags: UpdateFlags, io: Check
 
 /** Context for {@link handleUpdateCommand}. */
 export interface UpdateCommandContext {
+  /** Package name and version. */
   readonly pkg: PackageInfo;
+  /** Output. */
   readonly io: CheckUpdateIo;
+  /** Replaceable HTTP client, install detection, and runner. */
   readonly options?: UpdateCommandOptions;
 }
 
 /**
- * Handle `check-update [--apply] [--dry-run] [--json]` and `update [--dry-run] [--json]`.
- * Queries npm only because the user explicitly ran one of these commands.
+ * Handle `update [--dry-run] [--json]`.
+ * Queries npm only because the user explicitly ran this command.
+ *
+ * @param args - Arguments after `update`.
+ * @param ctx - Package, output, and replaceable collaborators.
  */
-export async function handleUpdateCommand(
-  command: "check-update" | "update",
-  args: readonly string[],
-  ctx: UpdateCommandContext,
-): Promise<number> {
+export async function handleUpdateCommand(args: readonly string[], ctx: UpdateCommandContext): Promise<number> {
   const { pkg, io } = ctx;
   const options = ctx.options ?? {};
-  const flags = parseUpdateFlags(command, args);
+  const flags = parseUpdateFlags(args);
   if (flags.error !== undefined) {
-    io.err(flags.error + "\n");
+    io.err(flags.error + "\n\n" + updateUsage(options.command ?? pkg.name, pkg.name));
     return CHECK_UPDATE_USAGE;
   }
   if (flags.help) {
@@ -145,6 +142,6 @@ export async function handleUpdateCommand(
     return CHECK_UPDATE_OK;
   }
   const result = await checkForUpdate(pkg, options);
-  const canApply = flags.apply && result.status === "update-available" && result.updateAvailable;
+  const canApply = result.status === "update-available" && result.updateAvailable;
   return canApply ? finishApply(result, flags, { pkg, io, options }) : reportNoChange(result, flags, io);
 }
